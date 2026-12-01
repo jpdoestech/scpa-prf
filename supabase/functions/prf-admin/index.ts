@@ -36,8 +36,13 @@ Deno.serve(async (req: Request) => {
     for (let page: number | null = 1; page; ) {
       const { data, error } = await db.auth.admin.listUsers({ page, perPage: 100 });
       if (error) return reply({ error: 'Could not load user accounts.' }, 500);
-      const ids = data.users.map(account => account.id);
-      if (!ids.length) break;
+      if (!data.users.length) break;
+      const clientAccounts = data.users.filter(account => account.app_metadata.prf_agency_account !== true);
+      const ids = clientAccounts.map(account => account.id);
+      if (!ids.length) {
+        page = data.nextPage;
+        continue;
+      }
       const { data: profiles, error: profileError } = await db.from('staff')
         .select('id,name,account_role,active,branch_id,supervisor_override,hrd_override,supervisor_overrides,hrd_overrides,can_override_approval,require_officer_approval').in('id', ids);
       if (profileError) return reply({ error: 'Could not load PRF staff profiles.' }, 500);
@@ -60,7 +65,7 @@ Deno.serve(async (req: Request) => {
         assigned.set(item.staff_id, branches);
       }
       const byId = new Map(profiles.map(profile => [profile.id, profile]));
-      for (const account of data.users) {
+      for (const account of clientAccounts) {
         const profile = byId.get(account.id);
         accounts.push({
           id: account.id, email: account.email ?? '', name: profile?.name ?? '',
