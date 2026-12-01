@@ -91,11 +91,16 @@ export function workforceControls({ escape, button, field, optionDialog, optionD
       ${data.agency ? `<section class="panel request-panel"><h2>Staffing requests and pooling</h2>
         ${list(data.requests.map(request => `<li><div><strong>${escape(request.position)}</strong>
         <p class="muted small">${[request.number, request.branch_name, statuses[request.status], request.headcount + ' requested'].filter(Boolean).map(escape).join(' · ')}</p>
-        </div>${action('workforce-request','Open staffing','next',request.id)}</li>`),'No scoped pending or approved PRFs.')}</section>` : ''}
-      ${data.can_manage_accounts ? `<section class="panel request-panel"><div class="heading"><h2>Agency accounts</h2>
+        </div>${action('workforce-request','Open staffing','next',request.id)}</li>`),'No scoped pending or approved PRFs.')}</section>` : ''}`;
+  }
+
+  function accounts(data) {
+    const branchNames = new Map(branches(data));
+    return `<section class="panel request-panel" aria-label="Agency user accounts"><div class="heading"><h2>Agency users</h2>
       ${action('workforce-account','Add agency account','plus')}</div>
       ${list(data.accounts.map(account => `<li><div><strong>${escape(account.name)}</strong><p class="muted small">${escape(account.email)} · ${roles[account.role]} · ${account.active ? 'Active' : 'Inactive'}</p>
-      </div>${action('workforce-account','Manage','edit',account.id)}</li>`),'No agency accounts in scope.')}</section>` : ''}`;
+      <p class="muted small">${escape(account.branches.map(id => branchNames.get(id) ?? id).join(', '))}</p>
+      </div>${action('workforce-account','Manage','edit',account.id)}</li>`),'No agency accounts in scope.')}</section>`;
   }
 
   function staffing(data, inDetails = false) {
@@ -247,5 +252,5 @@ export function workforceControls({ escape, button, field, optionDialog, optionD
     }
     return null;
   }
-  return { workspace, staffing, history, edit };
+  return { accounts, workspace, staffing, history, edit };
 }

@@ -371,3 +371,7 @@ export async function saveAgencyAccount(data, id = '') {
   const response = await result.error.context?.json?.().catch(() => null);
   throw new Error(response?.error ?? 'Could not create the agency account.');
 }
+
+export async function agencyUserDirectory() {
+  return unwrap(await supabase.rpc('prf_agency_user_directory'));
+}

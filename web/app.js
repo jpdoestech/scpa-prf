@@ -2,7 +2,7 @@ import {
   config, supabase, context, adminAccounts, dashboard, pendingApprovals, record, requestOptions,
   optionDirectory, editRequestOption, addRequestOption, submit, decide, setDemoRole, currentDemoRole,
   pageSize, saveOwnName, updateOwnPassword, loadOwnPhoto, saveOwnPhoto, employeeDirectory, saveEmployeeBranches,
-  printSettings, savePrintSettings, agencyContext, workforceView, workforceWrite, saveAgencyAccount,
+  printSettings, savePrintSettings, agencyContext, workforceView, workforceWrite, saveAgencyAccount, agencyUserDirectory,
 } from './data.js';
 import { statuses, services, assignments, assignmentRemarkEntries, requisitions, canDecide, canEditRequest, skippedApproval, nextActor, eventTitle, correctionHistory, neededDateRange, dateTime, approvalTime, prfNumber } from './model.js';
 import { preparePrintImage, drawPrintImage, preparePrint, stampPrint } from './print.js';
@@ -73,6 +73,7 @@ let pendingId;
 let workforceData;
 let workforceRequest;
 let workforceSearch = '';
+let agencyAccountsDirectory;
 let paper = 'A4';
 let searchTimer;
 let requestListReturn;
@@ -223,7 +224,7 @@ function showLoginError(message = '') {
 function renderFrame(content) {
   app.setAttribute('aria-busy', 'false');
   const section = ['detail', 'new'].includes(screen) ? screenOrigin : screen === 'options' ? optionOrigin?.mode
-    : screen === 'workforce-request' ? 'workforce' : screen;
+    : screen === 'workforce-request' ? 'workforce' : screen === 'agency-users' ? 'admin' : screen;
   const nav = (name, label, glyph) => `<button data-action="${name}" ${section === name ? 'aria-current="page"' : ''}
     ${name === 'inbox' ? 'aria-describedby="pending-approval-summary"' : ''}>${icon(glyph)}<span>${label}</span>
     ${name === 'inbox' ? '<span id="pending-approval-count" class="pending-count" aria-hidden="true" hidden></span>' : ''}
@@ -231,7 +232,7 @@ function renderFrame(content) {
   app.innerHTML = `<div class="frame"><aside class="sidebar">${logo}
     <nav class="nav" aria-label="Main navigation">${person.agency ? '' : nav('requests', 'My requests', 'list')}
       ${person.approver || person.superAdmin ? nav('inbox', 'Approval inbox', 'inbox') : ''}
-      ${person.superAdmin || person.canManageOptions ? nav('admin', 'Users', 'users') : ''}
+      ${person.superAdmin || person.canManageOptions || canManageAgencyUsers() ? nav('admin', 'Users', 'users') : ''}
       ${!config.demo && (person.role || person.superAdmin) ? nav('workforce', 'Employees', 'users') : ''}</nav>
     ${person.approver || person.superAdmin ? '<span id="pending-approval-summary" class="sr-only" role="status"></span>' : ''}
     <header class="page-top"><div class="account">
@@ -451,6 +452,7 @@ const userRole = account => account.superAdmin ? 'Super admin' : roleLabels[acco
 const accountAccessBadge = account => `<span class="badge ${account.active === true ? 'approved' : account.active === false ? 'disapproved' : ''}">${account.active === true ? 'Active' : account.active === false ? 'Inactive' : 'Profile pending'}</span>`;
 
 function renderUserRows() {
+  const fullDirectory = canManageScpaUsers();
   const term = adminSearch.trim().toLowerCase();
   const matches = managedAccounts.filter(account =>
     (!person.superAdmin || !adminRole || userRole(account) === adminRole) &&
@@ -462,16 +464,16 @@ function renderUserRows() {
     : `${matches.length} of ${managedAccounts.length} accounts`;
   document.getElementById('user-results').innerHTML = matches.length ? matches.map(account => {
     const label = account.name || (account.superAdmin ? 'Super administrator' : account.email);
-    const action = person.superAdmin ? 'Manage' : 'Edit branches';
+    const action = fullDirectory && account.manageable !== false ? 'Manage' : 'Edit branches';
     return `<tr class="user-row" role="row">
       <td class="user-account" role="cell"><span class="user-identity"><span class="avatar user-avatar" aria-hidden="true">${escape(initials(label))}</span>
         <span><strong>${escape(label)}</strong><small>${label === account.email ? '' : escape(account.email)}</small></span></span></td>
-      ${person.superAdmin ? `<td class="user-role" role="cell">${escape(userRole(account))}</td>` : ''}
+      ${fullDirectory ? `<td class="user-role" role="cell">${escape(userRole(account))}</td>` : ''}
       <td class="user-branch" role="cell"><span class="user-location">${icon('pin')}<span>${escape(account.branch || 'No branch')}</span></span></td>
-      ${person.superAdmin ? `<td class="user-status" role="cell">${accountAccessBadge(account)}</td>` : ''}
+      ${fullDirectory ? `<td class="user-status" role="cell">${accountAccessBadge(account)}</td>` : ''}
       <td class="data-action" role="cell">${button('manage-user', action, 'secondary row-button', 'edit',
         `data-id="${escape(account.id)}" aria-label="${action}${person.superAdmin ? '' : ' for'} ${escape(label)}"`)}</td></tr>`;
-  }).join('') : `<tr class="empty-row" role="row"><td class="empty" role="cell" colspan="${person.superAdmin ? 5 : 3}">${managedAccounts.length
+  }).join('') : `<tr class="empty-row" role="row"><td class="empty" role="cell" colspan="${fullDirectory ? 5 : 3}">${managedAccounts.length
     ? 'No accounts match these filters.' : 'No accounts are available.'}</td></tr>`;
 }
 
@@ -533,16 +535,21 @@ function renderAccountForm(account, approvers, branches, branchField) {
           ${field('account-name', 'Full name', `<input name="name" value="${escape(current.name)}" maxlength="100" required>`)}
           ${creating ? field('account-email', 'Email', '<input type="email" name="email" maxlength="254" autocomplete="off" required>') : ''}
           <input type="hidden" name="branch_id" value="${escape(current.branch_id)}">
-          ${field('account-role', 'Role', `<select name="role" required><option value="">Choose a role</option>${Object.entries(roleLabels).map(([id, label]) => `<option value="${id}" ${selected('role', id)}>${label}</option>`).join('')}</select>`)}
+          ${field('account-role', 'Role', `<select name="role" required><option value="">Choose a role</option>${Object.entries(roleLabels).filter(([id]) => person.superAdmin || ['employee','coordinator'].includes(id))
+            .map(([id, label]) => `<option value="${id}" ${selected('role', id)}>${label}</option>`).join('')}</select>`)}
           ${creating ? '' : field('account-active', 'PRF access', `<select name="active"><option value="true"${current.active !== false ? ' selected' : ''}>Active</option><option value="false"${current.active === false ? ' selected' : ''}>Inactive</option></select>`)}
           ${creating ? password('Initial password') : ''}
         </div>
         <fieldset class="account-assignments"><legend>Assignments</legend><div class="account-assignment-fields">
           ${branchCheckboxes(branches, assigned)}
-          <label class="branch-check approval-override-control wide" ${['supervisor', 'hrd'].includes(current.role) ? '' : 'hidden'}>
+          ${person.superAdmin ? `<label class="branch-check approval-override-control wide" data-approver-permission ${['supervisor', 'hrd'].includes(current.role) ? '' : 'hidden'}>
             <input type="checkbox" name="can_override_approval" ${current.can_override_approval ? 'checked' : ''}>
             <span><strong>Allow approval override</strong><small>Can skip the other approval step on assigned PRFs. A reason is required.</small></span>
           </label>
+          <label class="branch-check approval-override-control wide" data-approver-permission ${['supervisor','hrd'].includes(current.role) ? '' : 'hidden'}>
+            <input type="checkbox" name="can_manage_scpa_users" ${current.can_manage_scpa_users ? 'checked' : ''}>
+            <span><strong>Allow SCPA user management</strong><small>Can create, edit, and deactivate Officer/Agent and Coordinator accounts within assigned branches.</small></span>
+          </label>` : ''}
           <div class="field-grid account-rosters" data-approval-rosters ${current.role === 'coordinator' ? 'hidden' : ''}>
             ${approver('Assigned supervisors', 'supervisor')}
             ${approver('Assigned HRD approvers', 'hrd')}
@@ -558,7 +565,7 @@ function renderAccountForm(account, approvers, branches, branchField) {
           </div>
         </div></fieldset><div class="actions">${creating ? submitButton('Create account', 'plus') : submitButton('Save changes', 'check')}</div>
       </form></section>
-      ${creating || account.superAdmin ? '' : `<section class="panel request-panel account-security" aria-labelledby="account-security-heading"><h2 id="account-security-heading">${icon('lock')}Account security</h2><div><form id="admin-form-reset" class="account-form"><h3>Password reset</h3><input type="hidden" name="action" value="reset"><input type="hidden" name="account_id" value="${escape(account.id)}">${password('New password')}<div class="actions">${submitButton('Reset password', 'lock', 'secondary')}</div></form>
+      ${!person.superAdmin || creating || account.superAdmin ? '' : `<section class="panel request-panel account-security" aria-labelledby="account-security-heading"><h2 id="account-security-heading">${icon('lock')}Account security</h2><div><form id="admin-form-reset" class="account-form"><h3>Password reset</h3><input type="hidden" name="action" value="reset"><input type="hidden" name="account_id" value="${escape(account.id)}">${password('New password')}<div class="actions">${submitButton('Reset password', 'lock', 'secondary')}</div></form>
         <div class="admin-delete"><h3>Delete account</h3><p class="muted small">Permanently remove this account and its sign-in.</p>
           ${button('delete-user', 'Delete account', 'danger', 'close', `data-id="${escape(account.id)}" aria-haspopup="dialog"`)}</div>
         </div>
@@ -596,14 +603,36 @@ function renderBranchForm() {
     </section>`;
 }
 
-async function openAdmin(view = '', message = '') {
+const canManageScpaUsers = () => person?.superAdmin || person?.canManageScpaUsers;
+const canManageAgencyUsers = () => person?.superAdmin || (person?.agency && person.role === 'agency_admin');
+
+function usersTabs(current) {
+  if (!person.superAdmin) return '';
+  return `<div class="option-kinds" role="tablist" aria-label="User directories">${[
+    ['scpa', 'SCPA users', 'users'], ['agency', 'Agency users', 'building'],
+  ].map(([key, label, glyph]) => button('users-tab', label, 'option-tab', glyph, `data-id="${key}" id="users-tab-${key}" role="tab"
+      aria-controls="users-panel" aria-selected="${current === key}" tabindex="${current === key ? 0 : -1}"`)).join('')}</div>`;
+}
+
+const usersPanelAttrs = current => person.superAdmin ? `id="users-panel" role="tabpanel" aria-labelledby="users-tab-${current}"` : '';
+
+async function openAdmin(view = '', message = '', focusTab = false) {
   const revision = ++routeRevision;
   screen = 'admin';
   if (!adminDirectory) {
-    renderFrame('<div class="heading"><h1>Users</h1></div><p class="empty" role="status">Loading accounts…</p>');
+    renderFrame(`<div class="heading"><h1 tabindex="-1">Users</h1></div>${usersTabs('scpa')}
+      <div ${usersPanelAttrs('scpa')}><p class="empty" role="status">Loading accounts…</p></div>`);
+    if (focusTab) document.getElementById('users-tab-scpa')?.focus({ preventScroll: true });
   }
   try {
-    const directory = adminDirectory ?? await (person.superAdmin ? adminAccounts() : employeeDirectory());
+    const directory = adminDirectory ?? await (canManageScpaUsers() ? adminAccounts() : employeeDirectory())
+      .catch(async error => {
+        if (!person?.canManageScpaUsers || person.superAdmin || revision !== routeRevision) throw error;
+        const profile = await context();
+        if (revision !== routeRevision || profile?.canManageScpaUsers !== false) throw error;
+        person.canManageScpaUsers = false;
+        return employeeDirectory();
+      });
     if (revision !== routeRevision) return;
     const { accounts, approvers = [] } = directory;
     if (!Array.isArray(accounts) || !Array.isArray(approvers)) {
@@ -622,11 +651,11 @@ async function openAdmin(view = '', message = '') {
     managedAccounts = accounts.sort((a, b) => Number(b.superAdmin) - Number(a.superAdmin)
       || (a.name || a.email).localeCompare(b.name || b.email));
     const account = managedAccounts.find(a => a.id === view);
-    if (!person.superAdmin && account) {
+    if (!person.superAdmin && account && (!canManageScpaUsers() || account.manageable === false)) {
       renderFrame(renderEmployeeBranches(account, branches));
-    } else if (view === 'new-branch') {
+    } else if (view === 'new-branch' && person.superAdmin) {
       renderFrame(renderBranchForm());
-    } else if (view === 'new' || account) {
+    } else if ((view === 'new' && canManageScpaUsers()) || account) {
       renderFrame(renderAccountForm(account, approvers, branches, hasBranchDirectory ? 'branch_id' : 'branch'));
       updateCoordinatorProfile(document.getElementById('admin-form'));
     } else {
@@ -636,8 +665,8 @@ async function openAdmin(view = '', message = '') {
           <div class="user-tools-list">${hasBranchDirectory ? button('new-branch', 'Add branch', 'secondary', 'plus') : ''}
             ${requestOptionsAction}${button('print-settings', 'Print templates', 'secondary', 'print', 'aria-haspopup="dialog"')}
             ${button('manage-prf-records', 'Manage PRF records', 'secondary', 'archive')}</div></details>
-          ${button('new-user', 'New user', 'primary', 'plus')}` : requestOptionsAction}</div></div>
-        <section class="panel users-panel" aria-label="User accounts">
+` : requestOptionsAction}${canManageScpaUsers() ? button('new-user', 'New user', 'primary', 'plus') : ''}</div></div>
+        ${usersTabs('scpa')}<div ${usersPanelAttrs('scpa')}><section class="panel users-panel" aria-label="User accounts">
           <header class="panel-header user-toolbar${person.superAdmin ? ' user-toolbar-admin' : ''}">
             <label class="search user-search">${icon('search')}
               <input id="user-search" type="search" value="${escape(adminSearch)}" aria-label="Search users" placeholder="${person.superAdmin ? 'Name, email, or branch' : 'Name or branch'}"></label>
@@ -646,18 +675,19 @@ async function openAdmin(view = '', message = '') {
                 `<option${adminRole === role ? ' selected' : ''}>${escape(role)}</option>`).join('')}
             </select>` : ''}
             ${densityButton()}<p id="user-count" class="user-count" role="status"></p></header>
-          <table class="data-table user-table ${person.superAdmin ? '' : 'scoped-user-table'}" role="table" aria-label="Accounts">
-            <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Account</th>${person.superAdmin ? '<th scope="col" role="columnheader">Role</th>' : ''}
-              <th scope="col" role="columnheader">Branches</th>${person.superAdmin ? '<th scope="col" role="columnheader">PRF access</th>' : ''}
+          <table class="data-table user-table ${canManageScpaUsers() ? '' : 'scoped-user-table'}" role="table" aria-label="Accounts">
+            <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Account</th>${canManageScpaUsers() ? '<th scope="col" role="columnheader">Role</th>' : ''}
+              <th scope="col" role="columnheader">Branches</th>${canManageScpaUsers() ? '<th scope="col" role="columnheader">PRF access</th>' : ''}
               <th scope="col" role="columnheader" class="data-action">Action</th></tr></thead>
             <tbody id="user-results" role="rowgroup"></tbody>
           </table>
-        </section>`);
+        </section></div>`);
       renderUserRows();
     }
     popupNotice(message);
     window.scrollTo(0, view ? 0 : adminListPosition);
-    if (view) app.querySelector('h1')?.focus({ preventScroll: true });
+    if (focusTab) document.getElementById('users-tab-scpa')?.focus({ preventScroll: true });
+    else if (view) app.querySelector('h1')?.focus({ preventScroll: true });
     else if (adminLauncher) {
       const launcher = [...app.querySelectorAll('button[data-action]')].find(node =>
         node.dataset.id === adminLauncher || node.dataset.action === adminLauncher);
@@ -665,7 +695,8 @@ async function openAdmin(view = '', message = '') {
     } else app.querySelector('h1')?.focus({ preventScroll: true });
   } catch (err) {
     if (revision === routeRevision) {
-      renderFrame('<div class="heading"><h1>Users</h1></div>' + button('admin', 'Try again', 'secondary', 'retry'));
+      renderFrame(`<div class="heading"><h1 tabindex="-1">Users</h1></div>${usersTabs('scpa')}
+        <div ${usersPanelAttrs('scpa')}>${button('admin', 'Try again', 'secondary', 'retry')}</div>`);
       popupNotice(err.message, true);
     }
   }
@@ -1254,6 +1285,32 @@ async function openWorkforce(requestId = '', message = '') {
   }
 }
 
+async function openAgencyUsers({ focusTab = false, savedId, message = '' } = {}) {
+  if (!canManageAgencyUsers()) return;
+  clearTimeout(searchTimer);
+  const revision = ++routeRevision;
+  screen = 'agency-users';
+  renderFrame(`<div class="heading register-heading users-heading"><h1 tabindex="-1">Users</h1></div>${usersTabs('agency')}
+    <div ${usersPanelAttrs('agency')} data-agency-users><p class="empty" role="status">Loading agency users…</p></div>`);
+  const heading = app.querySelector('h1');
+  const panel = app.querySelector('[data-agency-users]');
+  (focusTab ? document.getElementById('users-tab-agency') : heading)?.focus({ preventScroll: true });
+  if (savedId === undefined) window.scrollTo(0, 0);
+  try {
+    const directory = await agencyUserDirectory();
+    if (revision !== routeRevision) return;
+    agencyAccountsDirectory = directory;
+    panel.innerHTML = workforce.accounts(directory);
+    if (savedId !== undefined) [...panel.querySelectorAll('[data-action="workforce-account"]')]
+      .find(item => item.dataset.id === savedId)?.focus({ preventScroll: true });
+    popupNotice(message);
+  } catch (error) {
+    if (revision !== routeRevision) return;
+    panel.innerHTML = `<p class="empty">Agency users could not be loaded.</p>${button('admin', 'Try again','secondary','retry')}`;
+    popupNotice(error.message, true);
+  }
+}
+
 async function handleWorkforceAction(target) {
   const { action, id } = target.dataset;
   try {
@@ -1263,7 +1320,11 @@ async function handleWorkforceAction(target) {
     } else if (action === 'workforce-request') await openWorkforce(id);
     else if (action === 'workforce-retry') await loadRequestStaffing(detail.row.id);
     else if (action === 'employee-history') await workforce.history(id,target);
-    else {
+    else if (action === 'workforce-account') {
+      if (screen !== 'agency-users' || !canManageAgencyUsers() || !agencyAccountsDirectory) return;
+      const saved = await workforce.edit(target,{ data:agencyAccountsDirectory, admin:person.superAdmin });
+      if (saved) await openAgencyUsers({ savedId:id, message:'Agency account saved.' });
+    } else {
       const saved = await workforce.edit(target,{ data: workforceData, staffing: workforceRequest, admin: person.superAdmin });
       if (!saved) return;
       if (screen === 'detail') {
@@ -1370,7 +1431,7 @@ app.addEventListener('change', async e => {
   } else if (target.name === 'branch' && target.form?.id === 'request-form') {
     updateOfficerChoices(target.form);
   } else if (target.name === 'role' && target.form?.id === 'admin-form') {
-    target.form.querySelector('.approval-override-control').hidden = !['supervisor', 'hrd'].includes(target.value);
+    for (const permission of target.form.querySelectorAll('[data-approver-permission]')) permission.hidden = !['supervisor','hrd'].includes(target.value);
     updateCoordinatorProfile(target.form);
   } else if (target.name === 'decision') {
     const note = target.form.elements.note;
@@ -1476,6 +1537,7 @@ app.addEventListener('click', async e => {
     if (previous?.mode === 'detail') await openRecord(previous.id);
     else if (previous?.mode === 'options') await openRequestOptions();
     else if (previous?.mode === 'workforce-request') await openWorkforce(workforceRequest?.request.id);
+    else if (previous?.mode === 'agency-users') await openAgencyUsers();
     else if (previous?.mode === 'workforce' || person.agency) await openWorkforce();
     else if (previous?.mode === 'admin' || person.adminOnly) await openAdmin();
     else {
@@ -1488,8 +1550,15 @@ app.addEventListener('click', async e => {
     }
   } else if (action === 'add-request-option') {
     await saveRequestOption(target);
-  } else if (action === 'admin' && (person?.superAdmin || person?.canManageOptions)) {
-    await openAdmin();
+  } else if (action === 'users-tab' && person?.superAdmin) {
+    if (id === 'agency' && screen !== 'agency-users') await openAgencyUsers({ focusTab:true });
+    else if (id === 'scpa' && screen !== 'admin') await openAdmin('', '', true);
+  } else if (action === 'admin' && (person?.superAdmin || person?.canManageOptions || canManageAgencyUsers())) {
+    if (person.agency || screen === 'agency-users') await openAgencyUsers();
+    else {
+      if (!person.superAdmin && person.canManageScpaUsers) adminDirectory = null;
+      await openAdmin();
+    }
   } else if (action === 'request-options' && (person?.superAdmin || person?.canManageOptions)) {
     if (screen !== 'options') {
       optionOrigin = { mode: screen, page, filter, inboxStatus, search, scroll: window.scrollY };
@@ -1514,7 +1583,7 @@ app.addEventListener('click', async e => {
   } else if (action === 'edit-option') {
     const row = target.closest('.option-entry').dataset;
     await manageOption(target, { id: row.id, name: row.name, active: row.active === 'true' });
-  } else if (action === 'new-user' && person?.superAdmin) {
+  } else if (action === 'new-user' && canManageScpaUsers()) {
     adminListPosition = window.scrollY;
     adminLauncher = 'new-user';
     adminDirectory = null;
@@ -1615,7 +1684,7 @@ app.addEventListener('click', async e => {
     optionOrigin = null;
     setProfilePhoto(null);
     managedAccounts = [];
-    workforceData = workforceRequest = null;
+    workforceData = workforceRequest = agencyAccountsDirectory = null;
     workforceSearch = '';
     adminDirectory = null;
     adminSearch = '';
@@ -1857,7 +1926,7 @@ app.addEventListener('submit', async event => {
       adminDirectory = null;
       adminDirty = false;
       await openAdmin('', 'Officer/Agent branches saved.');
-    } else if (['admin-form', 'admin-form-reset'].includes(form.id) && person?.superAdmin) {
+    } else if ((form.id === 'admin-form' && canManageScpaUsers()) || (form.id === 'admin-form-reset' && person?.superAdmin)) {
       if (form.id === 'admin-form') {
         values.branch_ids = formData.getAll('branch_ids');
         if (!values.branch_ids.length) throw new Error('Choose at least one branch.');
@@ -1867,7 +1936,11 @@ app.addEventListener('submit', async event => {
         values.officer_ids = coordinator ? formData.getAll('officer_ids') : [];
         values.require_officer_approval = form.elements.require_officer_approval.value === 'true';
         if (coordinator && !values.officer_ids.length) throw new Error('Assign at least one Officer/Agent.');
-        values.can_override_approval = ['supervisor', 'hrd'].includes(values.role) && form.elements.can_override_approval.checked;
+        if (person.superAdmin) {
+          const eligible = ['supervisor','hrd'].includes(values.role);
+          values.can_override_approval = eligible && form.elements.can_override_approval.checked;
+          values.can_manage_scpa_users = eligible && form.elements.can_manage_scpa_users.checked;
+        }
       }
       const account = await adminAccounts(values);
       adminDirty = false;

@@ -44,7 +44,8 @@ Use the shared `data-search-select` control for searchable directories. Choosing
 
 ## Agency staffing and employee history
 
-- The SCPA super admin opens **Employees → Agency accounts** to create Agency Admins and assign branches. Agency Admins can create and manage Agency Staff with branches in their scope.
+- The SCPA super admin opens **Users → Agency users** to create Agency Admins and assign branches. Agency Admins can create and manage Agency Staff with branches in their scope.
+- In **Users → SCPA users**, the Super Admin can enable **Allow SCPA user management** for an individual Supervisor or HRD approver. They can then create, edit, and deactivate Officer/Agent and Coordinator accounts whose branches are within their own scope.
 - **Employees → Employee access** lets the super admin set role defaults and user overrides for employee fields, history, and staffing actions. The birthday field and substitution requests start off for client roles. User overrides replace the selected role defaults within the user's assigned branches.
 - Agency users can add employees or import a CSV in batches of up to 200 records. First and last name are required. Legacy PRF numbers can be stored without a linked request. Activate an employee before deploying them.
 - The staffing queue shows pending PRFs for private pooling and approved PRFs for deployment. Assign employees by slot against the approved headcount. Authorized SCPA users can ask the agency for substitution or relief in **Request details**.
