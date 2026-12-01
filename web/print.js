@@ -30,7 +30,7 @@ function svgNode(name, attributes) {
 
 function statusWatermark({ lines, color, size }, x, y, scale = 1) {
   const stamp = svgNode('g', { 'data-status-watermark': '',
-    transform: `translate(${x} ${y}) rotate(-9) scale(${scale})`, opacity: .32 });
+    transform: `translate(${x} ${y}) rotate(-6) scale(${scale})`, opacity: .32 });
   stamp.append(svgNode('rect', { x: -115, y: -26, width: 230, height: 52, rx: 7,
     fill: 'none', stroke: color, 'stroke-width': 3.5 }));
   for (const [index, line] of lines.entries()) {
@@ -251,7 +251,7 @@ async function originalForm(row, watermark) {
       filledFields.append(fields);
       panel.append(svgNode('use', { href: '#' + sourceId }));
       svg.append(panel);
-      if (watermark && from <= 763 && 763 < cut) stamp = statusWatermark(watermark, 451, top + 763 - from);
+      if (watermark && from === 469) stamp = statusWatermark(watermark, 523, 19, .46);
       top += height;
       const columns = continuations.get(cut) ?? [];
       for (const { x, width, lines } of columns) {
@@ -277,7 +277,8 @@ async function wrappedForm(row, watermark) {
   const context = document.createElement('canvas').getContext('2d');
   const section = (name, draw) => formSection(context, name, draw, serif);
   const sections = [
-    section('SCPA Personnel Requisition Form', ({ add, text, rule, fields }) => {
+    section('SCPA Personnel Requisition Form', ({ svg, add, text, rule, fields }) => {
+      if (watermark) svg.append(statusWatermark(watermark, 476, 24, .58));
       add('image', { href: picture, x: 2, y: 0, width: 84, height: 25, preserveAspectRatio: 'xMinYMid meet' });
       text('PERSONNEL REQUISITION FORM (Agency)', 96, 13, 16, 'bold');
       text('Human Resources and Development', 96, 26, 11, 'normal', '#555');
@@ -291,16 +292,14 @@ async function wrappedForm(row, watermark) {
       y = fields(y, ['Requested personnel position title', f.position], ['Date needed', neededDateRange(f)]);
       return fields(y, ['Assigned area / store', f.area], ['No. of personnel requested', f.headcount]);
     }),
-    section('Service time frame and work assignment', ({ svg, add, text, bullet, choices, field }) => {
+    section('Service time frame and work assignment', ({ add, text, bullet, choices, field }) => {
       const left = leftColumn;
       const right = rightColumn;
       let serviceY = choices('Service time frame', services, f.service, left.x, 11);
       let assignmentY = choices('Work assignment', assignments, f.assignment, right.x, 11);
       if (f.service_other) serviceY = field('Specify service time frame', f.service_other, left.x, serviceY, left.width);
       if (f.assignment_description) assignmentY = field('Brief description', f.assignment_description, right.x, assignmentY, right.width);
-      const requisitionY = serviceY + 6;
-      serviceY = choices('Requisition type', requisitions, f.requisition, left.x, requisitionY);
-      if (watermark) svg.prepend(statusWatermark(watermark, 421, requisitionY + 20, .85));
+      serviceY = choices('Requisition type', requisitions, f.requisition, left.x, serviceY + 6);
       if (f.assignment_remarks) {
         const indent = 15;
         add('path', { d: `M${right.x} ${assignmentY - 8}v7h9m-3-3 3 3-3 3`, fill: 'none', stroke: '#444', 'stroke-width': 1.2 });
