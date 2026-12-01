@@ -1,0 +1,245 @@
+import { workforceView } from './data.js';
+import { dateTime, day, statuses } from './model.js';
+
+const fields = {
+  first_name: 'First name', middle_name: 'Middle name', last_name: 'Last name', birthday: 'Date of birth',
+  hired_on: 'Date hired', branches: 'Assigned branches', department: 'Department', position: 'Position',
+};
+const permissions = {
+  history: 'View employee history', request_change: 'Request substitution or relief',
+  onboard: 'Add and edit employees', deploy: 'Deploy employees', status: 'Change employee status',
+  pool: 'Manage private candidate shortlist', share: 'Share employee remarks with SCPA',
+};
+const roles = {
+  employee: 'Officer/Agent', coordinator: 'Coordinator', supervisor: 'Supervisor', hrd: 'HRD',
+  other: 'Other staff', agency_admin: 'Agency Admin', agency_staff: 'Agency Staff',
+};
+
+const employeeName = employee => [employee.first_name, employee.middle_name, employee.last_name].filter(Boolean).join(' ') || 'Employee';
+const optionalDay = value => value ? day(value) : '';
+const values = form => Object.fromEntries(new FormData(form));
+const currentDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+
+function importRows(text) {
+  const rows = [];
+  let row = [], cell = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (char === '"') {
+      if (quoted && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (quoted || !cell.length) quoted = !quoted;
+      else throw new Error('Check the quotation marks in the CSV.');
+    } else if (!quoted && (char === ',' || char === '\n' || char === '\r')) {
+      row.push(cell.trim());
+      cell = '';
+      if (char !== ',') {
+        if (row.some(Boolean)) rows.push(row);
+        row = [];
+        if (char === '\r' && text[i + 1] === '\n') i++;
+      }
+    } else cell += char;
+  }
+  if (quoted) throw new Error('A quoted CSV field was left open.');
+  row.push(cell.trim());
+  if (row.some(Boolean)) rows.push(row);
+  const header = rows.shift() ?? [];
+  const allowed = ['legacy_prf', 'employee_code', 'first_name', 'middle_name', 'last_name', 'birthday', 'hired_on', 'department', 'position'];
+  if (!['first_name','last_name'].every(name => header.includes(name)) || new Set(header).size !== header.length
+    || header.some(name => !allowed.includes(name)) || !rows.length || rows.length > 200
+    || rows.some(row => row.length !== header.length || !row[header.indexOf('first_name')] || !row[header.indexOf('last_name')])) {
+    throw new Error('Use the listed columns, include a first and last name per row, and upload 1 to 200 rows.');
+  }
+  return rows.map(row => Object.fromEntries(header.map((key, i) => [key, row[i]])));
+}
+
+export function workforceControls({ escape, button, field, optionDialog, optionDialogFooter, write, saveAgencyAccount }) {
+  const entry = (label, value) => value ? `<div><dt>${label}</dt><dd>${escape(value)}</dd></div>` : '';
+  const attrs = id => `data-id="${escape(id)}"`;
+  const action = (name, label, image, id = '') => button(name, label, 'secondary', image, attrs(id));
+  const input = (name, label, value = '', type = 'text', extra = '') => field('workforce-' + name, label,
+    `<input type="${type}" name="${name}" value="${escape(value)}" ${extra}>`);
+  const select = (name, label, entries, selected = '') => field('workforce-' + name, label,
+    `<select name="${name}" required><option value="">Choose an option</option>${entries.map(([id, title]) =>
+      `<option value="${escape(id)}" ${String(id) === String(selected) ? 'selected' : ''}>${escape(title)}</option>`).join('')}</select>`);
+  const check = (name, label, value, checked = false) =>
+    `<label class="branch-check"><input type="checkbox" name="${name}" value="${escape(value)}" ${checked ? 'checked' : ''}>${escape(label)}</label>`;
+  const checks = (name, label, entries, selected = []) =>
+    `<fieldset class="print-template-settings"><legend>${label}</legend>${entries.map(([id, title]) => check(name, title, id, selected.includes(id))).join('')}</fieldset>`;
+  const branches = data => data.branches.map(({ id, name }) => [id, name]);
+  const remarks = canShare => field('workforce-remarks','Remarks', '<textarea name="remarks" maxlength="1000" rows="3"></textarea>')
+    + (canShare ? '<p class="muted small">Remarks are Agency only by default.</p>'
+      + check('shared','Share this remark with authorized SCPA users','yes') : '');
+  const list = (rows, missing) => rows.length ? `<ul class="workforce-list">${rows.join('')}</ul>` : `<p class="muted">${missing}</p>`;
+  const title = label => `<div class="heading"><h1 tabindex="-1">${label}</h1></div>`;
+  const save = (label, html, target, callback, buttonLabel = 'Save') => optionDialog(label,
+    `${html}${optionDialogFooter('save', buttonLabel, 'check')}`, target, { save: callback, alert: false });
+  const closeButton = () => `<div class="actions option-dialog-footer">${button('dismiss-option-dialog','Close','secondary','close','autofocus')}</div>`;
+  const saveEntry = (name, data, form, extra = {}) => write(name, { ...values(form), shared: Boolean(form.elements.shared?.checked), ...data, ...extra });
+
+  function workspace(data, term, admin) {
+    return `${title('Employees')}
+      <section class="panel request-panel"><div class="heading"><h2>Employee directory</h2><div class="actions">
+      ${data.can_onboard ? action('workforce-add','Add employee','plus') + action('workforce-import','Import CSV','plus') : ''}
+      ${admin ? action('workforce-permissions','Employee access','users') : ''}</div></div>
+      <form id="workforce-search" class="actions">${input('search',data.agency ? 'Search employees or PRFs' : 'Search employees',term,'search','maxlength="100"')}
+      <button type="submit" class="button secondary">Search</button></form>
+      ${list(data.employees.map(employee => `<li><div><strong>${escape(employeeName(employee))}</strong>
+        <p class="muted small">${[employee.position, employee.department, employee.branches?.join(', '),employee.status].filter(Boolean).map(escape).join(' · ')}</p></div>
+        <div class="actions">${data.can_history ? action('employee-history','History','clock',employee.id) : ''}
+        ${data.can_onboard ? action('workforce-edit','Edit','edit',employee.id) + action('workforce-legacy','Add legacy PRF','plus',employee.id) : ''}
+        ${data.can_status ? action('workforce-status','Change status','edit',employee.id) : ''}</div></li>`),'No employees match this view.')}</section>
+      ${data.agency ? `<section class="panel request-panel"><h2>Staffing requests and pooling</h2>
+        ${list(data.requests.map(request => `<li><div><strong>${escape(request.position)}</strong>
+        <p class="muted small">${[request.number, request.branch_name, statuses[request.status], request.headcount + ' requested'].filter(Boolean).map(escape).join(' · ')}</p>
+        </div>${action('workforce-request','Open staffing','next',request.id)}</li>`),'No scoped pending or approved PRFs.')}</section>` : ''}
+      ${data.can_manage_accounts ? `<section class="panel request-panel"><div class="heading"><h2>Agency accounts</h2>
+      ${action('workforce-account','Add agency account','plus')}</div>
+      ${list(data.accounts.map(account => `<li><div><strong>${escape(account.name)}</strong><p class="muted small">${escape(account.email)} · ${roles[account.role]} · ${account.active ? 'Active' : 'Inactive'}</p>
+      </div>${action('workforce-account','Manage','edit',account.id)}</li>`),'No agency accounts in scope.')}</section>` : ''}`;
+  }
+
+  function staffing(data, inDetails = false) {
+    const request = data.request;
+    const filled = new Set(data.deployments.filter(d => d.kind !== 'relief' && (!d.ends_on || d.ends_on >= currentDay())).map(d => d.slot)).size;
+    const headcount = Number(request.headcount);
+    const heading = `${action('workforce','Back to Employees','back')}${title(escape(request.position))}
+      <p class="muted">${[request.number,request.branch,statuses[request.status]].filter(Boolean).map(escape).join(' · ')}</p>`;
+    return `${inDetails ? '' : heading}<section class="panel request-panel"><div class="heading"><div><h2>Staffing</h2>
+      <p class="muted small">${headcount} requested · ${filled} filled · ${headcount - filled} open</p></div>
+      ${data.can_deploy ? action('workforce-deploy','Deploy employee','plus') : ''}</div>
+      ${list(data.deployments.map(d => `<li><div>
+      ${data.can_history ? action('employee-history',escape(employeeName(d.employee)),'clock',d.employee.id) : `<strong>${escape(employeeName(d.employee))}</strong>`}
+      <p class="muted small">Slot ${d.slot} · ${escape(d.kind)} · ${optionalDay(d.starts_on)}${d.ends_on ? ' – ' + optionalDay(d.ends_on) : ''}</p></div>
+      ${data.can_request_change && d.kind !== 'relief' && (!d.ends_on || d.ends_on >= currentDay()) && !data.changes.some(c => c.deployment_id === d.id && !c.resolved_deployment_id)
+        ? action('workforce-change','Request substitution or relief','edit',d.id) : ''}</li>`),'No employees deployed yet.')}
+      ${data.changes.length ? `<h3>Substitution and relief requests</h3>${list(data.changes.map(c => `<li><div>
+        <strong>${escape(c.kind)} · ${c.resolved_deployment_id ? 'Completed' : 'Open'}</strong><p class="workforce-remarks">${escape(c.instructions)}</p>
+        </div>${data.can_deploy && !c.resolved_deployment_id ? action('workforce-deploy','Assign employee','plus',c.id) : ''}</li>`),'')}` : ''}</section>
+      ${data.can_pool ? `<section class="panel request-panel"><div class="heading"><div><h2>Candidate shortlist</h2>
+        <p class="muted small">Agency only</p></div>${action('workforce-candidate','Add candidate','plus')}</div>
+        ${list(data.candidates.map(c => `<li><div><strong>${escape(c.candidate_name)}</strong><p class="workforce-remarks">${escape(c.remarks)}</p></div>
+        ${action('workforce-remove-candidate','Remove','close',c.id)}</li>`),'No candidates shortlisted.')}</section>` : ''}`;
+  }
+
+  async function history(id, target) {
+    const data = await workforceView('history', id);
+    const entries = data.history.slice(0, 50);
+    let historyPage = data;
+    while (historyPage.history.length > 50 && target.isConnected) {
+      historyPage = await workforceView('history', id, String(entries.at(-1).id));
+      entries.push(...historyPage.history.slice(0, 50));
+    }
+    if (!target.isConnected) return;
+    const employee = data.employee;
+    const details = `<dl class="details">${Object.entries(fields).map(([key,label]) =>
+      entry(label, key === 'branches' ? employee[key]?.join(', ') : ['birthday','hired_on'].includes(key) ? optionalDay(employee[key]) : employee[key])).join('')}</dl>`;
+    const timeline = list(entries.map(item => `<li><div><strong>${escape(item.event)}</strong>
+      <p class="muted small">${[item.effective_on ? optionalDay(item.effective_on) : dateTime(item.recorded_at),item.branch,item.prf_number].filter(Boolean).map(escape).join(' · ')}</p>
+      ${item.remarks ? `<p class="workforce-remarks">${escape(item.remarks)}</p>
+      ${data.can_share ? check('shared_entries','Share this remark with authorized SCPA users',item.id,item.shared) : ''}` : ''}</div></li>`),
+    'No history entries are available.');
+    const name = employeeName(employee);
+    if (data.can_share && entries.some(item => item.remarks)) {
+      await save(name + ' · Employee history', details + timeline, target, form => {
+        const shared = new Set(new FormData(form).getAll('shared_entries'));
+        const changes = entries.filter(item => item.remarks && shared.has(String(item.id)) !== item.shared)
+          .map(item => ({ id: item.id, shared: shared.has(String(item.id)) }));
+        return write('share_remarks', { employee_id: id, changes });
+      }, 'Save remark visibility');
+    } else await optionDialog(name + ' · Employee history', details + timeline + closeButton(), target);
+  }
+
+  async function permissionsDialog(target) {
+    const data = await workforceView('permissions');
+    const subjectOptions = [...Object.entries(roles), ...data.users.map(user => ['user:' + user.id, user.label])];
+    const chosen = await save('Employee access', select('subject','Apply rules to',subjectOptions), target, form => values(form).subject, 'Continue');
+    if (!chosen) return null;
+    const subject = chosen.value;
+    const policy = data.rules.find(rule => rule.subject === subject);
+    const role = subject.startsWith('user:') ? data.users.find(user => 'user:' + user.id === subject)?.role : subject;
+    const initial = policy ?? data.rules.find(rule => rule.subject === role);
+    const agency = ['agency_admin','agency_staff'].includes(role);
+    const actionNames = agency ? Object.keys(permissions).filter(key => key !== 'request_change') : ['history','request_change'];
+    return save('Edit employee access',
+      '<p class="muted">User rules replace role defaults and apply only to assigned branches.</p>'
+      + (agency ? '' : checks('fields','Employee fields',Object.entries(fields),initial?.fields))
+      + checks('actions','Permissions',actionNames.map(key => [key,permissions[key]]),initial?.actions)
+      + (policy ? check('remove','Remove this rule','yes') : ''), target, form => {
+        const formData = new FormData(form);
+        return write(form.elements.remove?.checked ? 'delete_permission' : 'save_permission',
+          { subject, fields: formData.getAll('fields'), actions: formData.getAll('actions') });
+      });
+  }
+
+  async function edit(target, context) {
+    const { action: type, id } = target.dataset;
+    const { data, staffing: req, admin } = context;
+    const employee = data?.employees?.find(item => item.id === id);
+    const employeeId = employee?.id;
+    if (type === 'workforce-permissions') return permissionsDialog(target);
+    if (type === 'workforce-add' || type === 'workforce-edit') {
+      const editable = Object.entries(fields).filter(([key]) => key !== 'branches');
+      return save(employee ? 'Edit employee' : 'Add employee', input('employee_code','Employee ID',employee?.employee_code,'text','maxlength="80"')
+        + editable.map(([key,label]) => input(key,label,employee?.[key] ?? '', ['birthday','hired_on'].includes(key) ? 'date' : 'text',
+          ['first_name','last_name'].includes(key) ? 'required maxlength="100"' : 'maxlength="150"')).join('')
+        + checks('branches','Assigned branches',branches(data),employee?.branch_ids)
+        + (employee ? '' : input('legacy_prf','Legacy PRF number','','text','maxlength="80"') + remarks(data.can_share)), target, form =>
+          saveEntry('save_employee',{ employee_id: employeeId, branches: new FormData(form).getAll('branches') },form));
+    }
+    if (type === 'workforce-import') {
+      return save('Import employees',
+        '<p class="muted">CSV headers <code>first_name, last_name</code> are required. Optional headers <code>employee_code, middle_name, birthday, hired_on, department, position, legacy_prf</code>. Use YYYY-MM-DD dates and select the branches for this batch.</p>'
+        + field('workforce-csv','CSV file','<input type="file" name="file" accept=".csv,text/csv" required>')
+        + checks('branches','Assigned branches',branches(data)),target,async form => {
+          const file = form.elements.file.files[0];
+          if (!file || file.size > 1024 * 1024) throw new Error('Choose a CSV file up to 1 MB.');
+          return write('import',{ employees:importRows(await file.text()),branches:new FormData(form).getAll('branches') });
+        },'Import');
+    }
+    if (type === 'workforce-status' || type === 'workforce-legacy') {
+      if (!employee) return null;
+      const branchInput = select('branch_id','Branch',branches(data).filter(([branch]) => employee.branch_ids.includes(branch)));
+      return save(type === 'workforce-status' ? 'Change employee status' : 'Record legacy PRF',
+        branchInput + (type === 'workforce-status'
+          ? select('status','Status',[['onboarding','Onboarding'],['active','Active'],['inactive','Inactive']],employee.status)
+          : input('legacy_prf','Legacy PRF number','','text','required maxlength="80"') + input('effective_on','Effective date','','date'))
+        + remarks(data.can_share),target,form => saveEntry(type === 'workforce-status' ? 'status' : 'legacy',{employee_id:employeeId},form));
+    }
+    if (type === 'workforce-account') {
+      const account = data.accounts.find(account => account.id === id);
+      return save(account ? 'Manage agency account' : 'Add agency account',
+        input('name','Name',account?.name,'text','required maxlength="100"')
+        + (account ? '' : input('email','Email','','email','required autocomplete="off"')
+          + input('password','Temporary password','','password','required minlength="12" maxlength="72" autocomplete="new-password"'))
+        + select('role','Role',Object.entries(roles).filter(([role]) => role === 'agency_staff' || (admin && role === 'agency_admin')),
+          account?.role ?? 'agency_staff')
+        + checks('branches','Assigned branches',branches(data),account?.branches)
+        + (account ? check('active','Active account','yes',account.active) : ''),target,form =>
+          saveAgencyAccount({ ...values(form), branches:new FormData(form).getAll('branches'),active:Boolean(form.elements.active?.checked) },account?.id));
+    }
+    if (!req) return null;
+    const request_id = req.request.id;
+    if (type === 'workforce-change') return save('Request substitution or relief',
+      select('kind','Change needed',[['substitution','Permanent substitution'],['relief','Temporary relief']])
+      + field('workforce-instructions','Instructions and dates','<textarea name="instructions" required maxlength="1000" rows="4"></textarea>'),
+      target,form => saveEntry('request_change',{request_id,deployment_id:id},form),'Send request');
+    if (type === 'workforce-candidate') return save('Add private candidate',
+      input('candidate_name','Candidate name','','text','required maxlength="160"') + remarks(false),
+      target,form => saveEntry('pool',{request_id},form));
+    if (type === 'workforce-remove-candidate') return save('Remove candidate?',
+      '<p>This removes the candidate from the private shortlist.</p>',target,() => write('remove_candidate',{request_id,candidate_id:id}),'Remove candidate');
+    if (type === 'workforce-deploy') {
+      const change = req.changes.find(change => change.id === id);
+      const directory = await workforceView('workspace',request_id);
+      const capacity = req.request.headcount;
+      return save(change ? 'Assign substitute or reliever' : 'Deploy employee',
+        select('employee_id','Employee',directory.employees.map(employee => [employee.id,employeeName(employee)]))
+        + (change ? '' : input('slot','Staffing slot','','number',`required min="1" max="${Number(capacity)}"`))
+        + input('starts_on','Start date',req.request.needed || currentDay(),'date','required')
+        + (change?.kind === 'substitution' ? '' : input('ends_on','End date','','date',change?.kind === 'relief' ? 'required' : ''))
+        + remarks(req.can_share),target,form => saveEntry('deploy',{request_id,change_id:change?.id},form),'Confirm deployment');
+    }
+    return null;
+  }
+  return { workspace, staffing, history, edit };
+}

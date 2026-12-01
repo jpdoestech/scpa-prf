@@ -567,3 +567,11 @@ textarea{resize:vertical}
   .print-sheet+.print-sheet{margin-top:0}
   .print-sheet:last-child{break-after:auto}
 }
+
+.workforce-stack{display:grid;gap:.85rem}
+#request-staffing:not(:empty){margin-top:.85rem}
+.workforce-list{display:grid;gap:0;margin:.6rem 0 0;padding:0;list-style:none}
+.workforce-list>li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.4rem .75rem;padding:.55rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.workforce-list p{margin:.18rem 0 0}
+.workforce-remarks{white-space:pre-wrap;overflow-wrap:anywhere}
+#workforce-search{align-items:end;margin:.55rem 0}

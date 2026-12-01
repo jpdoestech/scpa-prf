@@ -2,11 +2,12 @@ import {
   config, supabase, context, adminAccounts, dashboard, pendingApprovals, record, requestOptions,
   optionDirectory, editRequestOption, addRequestOption, submit, decide, setDemoRole, currentDemoRole,
   pageSize, saveOwnName, updateOwnPassword, loadOwnPhoto, saveOwnPhoto, employeeDirectory, saveEmployeeBranches,
-  printSettings, savePrintSettings,
+  printSettings, savePrintSettings, agencyContext, workforceView, workforceWrite, saveAgencyAccount,
 } from './data.js';
 import { statuses, services, assignments, assignmentRemarkEntries, requisitions, canDecide, canEditRequest, skippedApproval, nextActor, eventTitle, correctionHistory, neededDateRange, dateTime, approvalTime, prfNumber } from './model.js';
 import { preparePrintImage, drawPrintImage, preparePrint, stampPrint } from './print.js';
 import { enhanceSelects, focusSelect } from './search-select.js';
+import { workforceControls } from './workforce.js';
 
 const app = document.querySelector('#app');
 const paths = {
@@ -69,6 +70,9 @@ let listRevision = 0;
 let routeRevision = 0;
 let busy = false;
 let pendingId;
+let workforceData;
+let workforceRequest;
+let workforceSearch = '';
 let paper = 'A4';
 let searchTimer;
 let requestListReturn;
@@ -218,15 +222,17 @@ function showLoginError(message = '') {
 
 function renderFrame(content) {
   app.setAttribute('aria-busy', 'false');
-  const section = ['detail', 'new'].includes(screen) ? screenOrigin : screen === 'options' ? optionOrigin?.mode : screen;
+  const section = ['detail', 'new'].includes(screen) ? screenOrigin : screen === 'options' ? optionOrigin?.mode
+    : screen === 'workforce-request' ? 'workforce' : screen;
   const nav = (name, label, glyph) => `<button data-action="${name}" ${section === name ? 'aria-current="page"' : ''}
     ${name === 'inbox' ? 'aria-describedby="pending-approval-summary"' : ''}>${icon(glyph)}<span>${label}</span>
     ${name === 'inbox' ? '<span id="pending-approval-count" class="pending-count" aria-hidden="true" hidden></span>' : ''}
   </button>`;
   app.innerHTML = `<div class="frame"><aside class="sidebar">${logo}
-    <nav class="nav" aria-label="Main navigation">${nav('requests', 'My requests', 'list')}
+    <nav class="nav" aria-label="Main navigation">${person.agency ? '' : nav('requests', 'My requests', 'list')}
       ${person.approver || person.superAdmin ? nav('inbox', 'Approval inbox', 'inbox') : ''}
-      ${person.superAdmin || person.canManageOptions ? nav('admin', 'Users', 'users') : ''}</nav>
+      ${person.superAdmin || person.canManageOptions ? nav('admin', 'Users', 'users') : ''}
+      ${!config.demo && (person.role || person.superAdmin) ? nav('workforce', 'Employees', 'users') : ''}</nav>
     ${person.approver || person.superAdmin ? '<span id="pending-approval-summary" class="sr-only" role="status"></span>' : ''}
     <header class="page-top"><div class="account">
       ${config.demo ? `<span class="demo-tag">Demo</span><select id="demo-role" aria-label="Demo role">
@@ -979,7 +985,7 @@ function detailView() {
           </div>`).join('')}</dl>` : ''}</li>`;
       }).join('')}</ol>` : '<p class="muted small">No timeline events yet.</p>'}</div></section>
       </div>
-    </div>`);
+    </div>${config.demo ? '' : '<div id="request-staffing" class="workforce-stack"></div>'}`);
 }
 
 let screenOrigin = 'requests';
@@ -996,7 +1002,9 @@ async function openRecord(id, origin = screenOrigin, message = '') {
     const next = await record(id);
     if (token !== routeRevision) return;
     detail = next;
+    workforceRequest = null;
     detailView();
+    if (!config.demo) void loadRequestStaffing(id, token);
     if (message) window.scrollTo(0, 0);
     app.querySelector('h1')?.focus({ preventScroll: true });
     popupNotice(message);
@@ -1209,6 +1217,67 @@ async function loadRequestOptions(back, retry, render) {
   }
 }
 
+const workforce = workforceControls({ escape, button, field, optionDialog, optionDialogFooter, write: workforceWrite, saveAgencyAccount });
+
+async function loadRequestStaffing(id, revision = routeRevision) {
+  const region = document.getElementById('request-staffing');
+  if (!region) return;
+  try {
+    const next = await workforceView('request', id);
+    if (revision !== routeRevision || !region.isConnected) return;
+    workforceRequest = next;
+    region.innerHTML = workforce.staffing(next, true);
+  } catch (error) {
+    if (revision === routeRevision && region.isConnected && detail?.row.status === 'approved') {
+      region.innerHTML = `<p class="muted">Staffing details could not be loaded. ${button('workforce-retry','Try again','secondary','retry')}</p>`;
+    }
+  }
+}
+
+async function openWorkforce(requestId = '', message = '') {
+  clearTimeout(searchTimer);
+  const revision = ++routeRevision;
+  screen = requestId ? 'workforce-request' : 'workforce';
+  if (!workforceData || requestId) renderFrame('<p class="empty" role="status">Loading workforce records…</p>');
+  try {
+    const data = await (requestId ? workforceView('request', requestId) : workforceView('workspace',null,workforceSearch));
+    if (revision !== routeRevision) return;
+    if (requestId) workforceRequest = data;
+    else { workforceData = data; workforceRequest = null; }
+    renderFrame(`<div class="workforce-stack">${requestId ? workforce.staffing(data) : workforce.workspace(data, workforceSearch, person.superAdmin)}</div>`);
+    app.querySelector('h1')?.focus({ preventScroll: true });
+    popupNotice(message);
+  } catch (error) {
+    if (revision !== routeRevision) return;
+    renderFrame(`<h1>Employees</h1><p class="empty">Could not load workforce records.</p>${button('workforce','Try again','secondary','retry')}`);
+    popupNotice(error.message,true);
+  }
+}
+
+async function handleWorkforceAction(target) {
+  const { action, id } = target.dataset;
+  try {
+    if (action === 'workforce') {
+      workforceSearch = '';
+      await openWorkforce();
+    } else if (action === 'workforce-request') await openWorkforce(id);
+    else if (action === 'workforce-retry') await loadRequestStaffing(detail.row.id);
+    else if (action === 'employee-history') await workforce.history(id,target);
+    else {
+      const saved = await workforce.edit(target,{ data: workforceData, staffing: workforceRequest, admin: person.superAdmin });
+      if (!saved) return;
+      if (screen === 'detail') {
+        await loadRequestStaffing(detail.row.id);
+        popupNotice('Staffing change saved.');
+      } else if (screen === 'workforce-request') await openWorkforce(workforceRequest.request.id,'Staffing change saved.');
+      else if (action !== 'workforce-permissions') await openWorkforce('','Changes saved.');
+      else popupNotice('Employee access saved.');
+    }
+  } catch (error) {
+    popupNotice(error.message,true);
+  }
+}
+
 async function start() {
   if (supabase) {
     const { data, error } = await supabase.auth.getSession();
@@ -1224,11 +1293,16 @@ async function start() {
     const superAdmin = Boolean(user?.email_confirmed_at && user.app_metadata.prf_super_admin === true);
     person = profile ? { ...profile, superAdmin } : superAdmin
       ? { id: user.id, name: adminDisplayName(), superAdmin, adminOnly: true } : null;
+    if (!person && user?.app_metadata.prf_agency_account === true) {
+      const agency = await agencyContext();
+      if (agency) person = { ...agency, name: user.user_metadata?.prf_display_name || agency.name };
+    }
     if (!person) return renderLogin('', true);
     if (user) void loadOwnPhoto(user.id).then(photo => {
       if (photo && accountUser?.id === user.id && !avatarUrl) setProfilePhoto(photo);
     }).catch(() => { /* Initials stay visible if the photo cannot be loaded. */ });
     void refreshApprovalCount();
+    if (person.agency) return openWorkforce();
     if (person.adminOnly) return openAdmin();
     const id = new URL(location.href).searchParams.get('request');
     if (id && /^[0-9a-f-]{36}$/i.test(id)) await openRecord(id, 'requests');
@@ -1359,7 +1433,7 @@ app.addEventListener('click', async e => {
   const { action, id } = target.dataset;
   const review = screen === 'detail' ? document.getElementById('decision-form') : null;
   const hasReviewChanges = review && (review.elements.decision.value || review.elements.note.value);
-  if (((screen === 'new' && requestDirty) || hasReviewChanges) && ['back', 'requests', 'inbox', 'admin', 'profile', 'signout', 'revise'].includes(action)) {
+  if (((screen === 'new' && requestDirty) || hasReviewChanges) && ['back', 'requests', 'inbox', 'admin', 'profile', 'signout', 'revise', 'workforce'].includes(action)) {
     const title = hasReviewChanges ? 'Discard review changes?' : 'Discard request changes?';
     const discard = await optionDialog(title, `<p id="option-dialog-description">Your unsaved changes will be lost.</p>
       ${optionDialogFooter('discard', 'Discard changes', 'close', true)}`, target, { alert: true });
@@ -1371,13 +1445,15 @@ app.addEventListener('click', async e => {
     document.getElementById('profile-photo').elements.photo.files.length ||
     [...app.querySelectorAll('#profile-password input')].some(input => input.value)
   );
-  if (profileChanged || (adminDirty && ['admin', 'requests', 'inbox', 'profile', 'signout'].includes(action))) {
+  if (profileChanged || (adminDirty && ['admin', 'requests', 'inbox', 'profile', 'signout', 'workforce'].includes(action))) {
     const discard = await optionDialog('Discard account changes?', `<p id="option-dialog-description">Your unsaved changes will be lost.</p>
       ${optionDialogFooter('discard', 'Discard changes', 'close', true)}`, target, { alert: true });
     if (!discard) return;
     adminDirty = false;
   }
-  if (action === 'density') {
+  if (action === 'workforce' || action === 'employee-history' || action.startsWith('workforce-')) {
+    await handleWorkforceAction(target);
+  } else if (action === 'density') {
     compact = !compact;
     const density = compact ? 'compact' : 'comfortable';
     app.querySelector('.page').dataset.density = density;
@@ -1399,6 +1475,8 @@ app.addEventListener('click', async e => {
     profileReturn = null;
     if (previous?.mode === 'detail') await openRecord(previous.id);
     else if (previous?.mode === 'options') await openRequestOptions();
+    else if (previous?.mode === 'workforce-request') await openWorkforce(workforceRequest?.request.id);
+    else if (previous?.mode === 'workforce' || person.agency) await openWorkforce();
     else if (previous?.mode === 'admin' || person.adminOnly) await openAdmin();
     else {
       requestListReturn = previous;
@@ -1537,6 +1615,8 @@ app.addEventListener('click', async e => {
     optionOrigin = null;
     setProfilePhoto(null);
     managedAccounts = [];
+    workforceData = workforceRequest = null;
+    workforceSearch = '';
     adminDirectory = null;
     adminSearch = '';
     adminRole = '';
@@ -1746,11 +1826,14 @@ app.addEventListener('submit', async event => {
       const { error } = await supabase.auth.signInWithPassword({ email, password: values.password });
       if (error) throw error;
       await start();
+    } else if (form.id === 'workforce-search') {
+      workforceSearch = values.search.trim();
+      await openWorkforce();
     } else if (form.id === 'profile-name' && accountUser) {
       const name = values.display_name.trim();
       if (!name || name.length > 100) throw new Error('Enter a display name of 1 to 100 characters.');
-      person.name = await saveOwnName(name, person.adminOnly);
-      if (person.adminOnly) accountUser.user_metadata.prf_display_name = person.name;
+      person.name = await saveOwnName(name, person.adminOnly || person.agency);
+      if (person.adminOnly || person.agency) accountUser.user_metadata.prf_display_name = person.name;
       form.elements.display_name.value = person.name;
       adminDirectory = null;
       refreshProfileHeader();

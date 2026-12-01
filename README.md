@@ -42,6 +42,14 @@ Use the shared `data-search-select` control for searchable directories. Choosing
 - Open **Print/Export PRF** to choose the enabled template and paper size. Use **Print**, **Download** as PDF or PNG, or **Copy image**. On Chrome for iPhone, you can also use **Share → Print** while the preview is open. For printing, select the same paper size, use 100% scale, and turn off browser headers and footers if shown. The form has a built-in 14 mm inset and includes approval times, the request timeline, the system-generated notice, and a Manila timestamp.
 - The spreadsheet contains a summary row per submission, resubmission, approval, return, and disapproval. Approval comments, replacement details, qualifications, salary, and allowance remain in Supabase.
 
+## Agency staffing and employee history
+
+- The SCPA super admin opens **Employees → Agency accounts** to create Agency Admins and assign branches. Agency Admins can create and manage Agency Staff with branches in their scope.
+- **Employees → Employee access** lets the super admin set role defaults and user overrides for employee fields, history, and staffing actions. The birthday field and substitution requests start off for client roles. User overrides replace the selected role defaults within the user's assigned branches.
+- Agency users can add employees or import a CSV in batches of up to 200 records. First and last name are required. Legacy PRF numbers can be stored without a linked request. Activate an employee before deploying them.
+- The staffing queue shows pending PRFs for private pooling and approved PRFs for deployment. Assign employees by slot against the approved headcount. Authorized SCPA users can ask the agency for substitution or relief in **Request details**.
+- Tap a deployed employee's name in **Request details** to open **Employee history**. Agency users and the SCPA super admin can see private remarks within their access scope. An authorized agency user can share a remark with SCPA from the history modal or when recording it. Client history and field access still apply after sharing.
+
 ## Set up Supabase
 
 1. Create a Supabase project and link the checkout with the Supabase CLI. Run `supabase db push` to apply the migration. Alternatively, run the migration in the project's SQL Editor.

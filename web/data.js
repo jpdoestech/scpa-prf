@@ -349,3 +349,25 @@ export async function decide({ id, version, decision, note }) {
   saveDemo();
   return row;
 }
+
+export async function agencyContext() {
+  return config.demo ? null : unwrap(await supabase.rpc('prf_agency_context'));
+}
+
+export async function workforceView(view, id = null, search = '') {
+  return unwrap(await supabase.rpc('prf_workforce_view', { view_name: view, item_id: id, search_query: search }));
+}
+
+export async function workforceWrite(action, input) {
+  return unwrap(await supabase.rpc('prf_workforce_write', { action, input }));
+}
+
+export async function saveAgencyAccount(data, id = '') {
+  if (id) return unwrap(await supabase.rpc('prf_agency_save_account', {
+    target: id, account_name: data.name, account_role: data.role, branch_ids: data.branches, enabled: data.active,
+  }));
+  const result = await supabase.functions.invoke('prf-agency', { body: data });
+  if (!result.error) return result.data;
+  const response = await result.error.context?.json?.().catch(() => null);
+  throw new Error(response?.error ?? 'Could not create the agency account.');
+}
