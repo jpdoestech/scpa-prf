@@ -230,10 +230,16 @@ export function workforceControls({ escape, button, field, optionDialog, optionD
       '<p>This removes the candidate from the private shortlist.</p>',target,() => write('remove_candidate',{request_id,candidate_id:id}),'Remove candidate');
     if (type === 'workforce-deploy') {
       const change = req.changes.find(change => change.id === id);
-      const directory = await workforceView('workspace',request_id);
+      const found = await save('Find an employee',
+        input('employee_search','Name or employee ID','','search','maxlength="100"'),target,async form => {
+          const directory = await workforceView('workspace',request_id,values(form).employee_search.trim());
+          if (!directory.employees.length) throw new Error('No active employees match in this PRF branch.');
+          return directory.employees;
+        },'Find employees');
+      if (!found) return null;
       const capacity = req.request.headcount;
       return save(change ? 'Assign substitute or reliever' : 'Deploy employee',
-        select('employee_id','Employee',directory.employees.map(employee => [employee.id,employeeName(employee)]))
+        select('employee_id','Employee',found.value.map(employee => [employee.id,employeeName(employee)]))
         + (change ? '' : input('slot','Staffing slot','','number',`required min="1" max="${Number(capacity)}"`))
         + input('starts_on','Start date',req.request.needed || currentDay(),'date','required')
         + (change?.kind === 'substitution' ? '' : input('ends_on','End date','','date',change?.kind === 'relief' ? 'required' : ''))
