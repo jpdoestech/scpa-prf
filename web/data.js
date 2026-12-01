@@ -80,12 +80,15 @@ export async function context() {
   return config.demo ? demoPeople[demoRole] : unwrap(await supabase.rpc('prf_context'));
 }
 
-export async function printTemplates() {
-  return config.demo ? ['original', 'wrapped'] : unwrap(await supabase.rpc('prf_print_templates'));
+export async function printSettings() {
+  return config.demo ? { templates: ['original', 'wrapped'], show_status_watermark: true }
+    : unwrap(await supabase.rpc('prf_get_print_settings'));
 }
 
-export async function savePrintTemplates(enabledTemplates) {
-  return unwrap(await supabase.rpc('prf_save_print_templates', { enabled_templates: enabledTemplates }));
+export async function savePrintSettings(templates, showWatermark) {
+  return unwrap(await supabase.rpc('prf_save_print_settings', {
+    enabled_templates: templates, show_watermark: showWatermark,
+  }));
 }
 
 export async function saveOwnName(name, adminOnly) {

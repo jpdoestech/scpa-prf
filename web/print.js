@@ -14,10 +14,33 @@ const sans = 'Arial, sans-serif';
 const serif = 'Cambria, Caladea, "Times New Roman", serif';
 let serifFontCss;
 
+const pendingWatermark = { lines: ['FOR APPROVAL'], color: '#AD7400', size: 27 };
+const statusWatermarks = new Map([
+  ['officer', pendingWatermark], ['supervisor', pendingWatermark], ['hrd', pendingWatermark],
+  ['approved', { lines: ['APPROVED'], color: '#207348', size: 31 }],
+  ['returned', { lines: ['RETURNED', 'FOR CORRECTION'], color: '#37699D', size: 19 }],
+  ['disapproved', { lines: ['DISAPPROVED'], color: '#A84242', size: 28 }],
+]);
+
 function svgNode(name, attributes) {
   const node = document.createElementNS(svgNS, name);
   for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
   return node;
+}
+
+function statusWatermark({ lines, color, size }, x, y, scale = 1) {
+  const stamp = svgNode('g', { 'data-status-watermark': '',
+    transform: `translate(${x} ${y}) rotate(-9) scale(${scale})`, opacity: .32 });
+  stamp.append(svgNode('rect', { x: -115, y: -26, width: 230, height: 52, rx: 7,
+    fill: 'none', stroke: color, 'stroke-width': 3.5 }));
+  for (const [index, line] of lines.entries()) {
+    const baseline = lines.length === 1 ? size * .33 : -2 + index * 19;
+    const text = svgNode('text', { x: 0, y: baseline, 'text-anchor': 'middle', 'font-family': serif,
+      'font-size': size, 'font-weight': 700, fill: color });
+    text.textContent = line;
+    stamp.append(text);
+  }
+  return stamp;
 }
 
 function wrapText(context, value, width, firstWidth = width) {
@@ -126,12 +149,12 @@ function formSection(context, name, draw, family = sans) {
     }
     return y + 12;
   }
-  const height = draw({ add, text, rule, bullet, field, fields, choices });
+  const height = draw({ svg, add, text, rule, bullet, field, fields, choices });
   svg.setAttribute('viewBox', '0 0 ' + formWidth + ' ' + height);
   return { svg, height };
 }
 
-async function originalForm(row) {
+async function originalForm(row, watermark) {
   const f = row.form;
   const artwork = await embeddedImage(originalTemplate);
   const context = document.createElement('canvas').getContext('2d');
@@ -218,29 +241,37 @@ async function originalForm(row) {
     const cuts = [...continuations.keys()].filter(cut => cut > start && cut < end).sort((a, b) => a - b);
     let from = start;
     let top = 0;
+    const filledFields = svgNode('g', {});
+    let stamp;
     for (const cut of [...cuts, end]) {
       const height = cut - from;
       const panel = svgNode('svg', { x: 30, y: top, width: formWidth, height, viewBox: '30 ' + from + ' ' + formWidth + ' ' + height, overflow: 'hidden' });
-      panel.append(svgNode('use', { href: '#' + sourceId }), ...marks.filter(mark => mark.y >= from && mark.y < cut).map(mark => mark.node));
+      const fields = panel.cloneNode(false);
+      fields.append(...marks.filter(mark => mark.y >= from && mark.y < cut).map(mark => mark.node));
+      filledFields.append(fields);
+      panel.append(svgNode('use', { href: '#' + sourceId }));
       svg.append(panel);
+      if (watermark && from <= 763 && 763 < cut) stamp = statusWatermark(watermark, 451, top + 763 - from);
       top += height;
       const columns = continuations.get(cut) ?? [];
       for (const { x, width, lines } of columns) {
         for (const [i, text] of lines.entries()) {
           const y = top + 9 + i * 12;
-          svg.append(originalText(text, x, y), rule(x, x + width, y + 2));
+          filledFields.append(originalText(text, x, y), rule(x, x + width, y + 2));
         }
       }
       if (columns.length) top += Math.max(...columns.map(column => column.lines.length)) * 12 + 2;
       from = cut;
     }
+    if (stamp) svg.append(stamp);
+    svg.append(filledFields);
     svg.setAttribute('viewBox', '30 0 ' + formWidth + ' ' + top);
     sections.push({ svg, height: top });
   }
   return { sections, otherDetails: f.qualifications ? [['Qualifications', f.qualifications]] : [] };
 }
 
-async function wrappedForm(row) {
+async function wrappedForm(row, watermark) {
   const f = row.form;
   const picture = await embeddedImage(logo);
   const context = document.createElement('canvas').getContext('2d');
@@ -260,14 +291,16 @@ async function wrappedForm(row) {
       y = fields(y, ['Requested personnel position title', f.position], ['Date needed', neededDateRange(f)]);
       return fields(y, ['Assigned area / store', f.area], ['No. of personnel requested', f.headcount]);
     }),
-    section('Service time frame and work assignment', ({ add, text, bullet, choices, field }) => {
+    section('Service time frame and work assignment', ({ svg, add, text, bullet, choices, field }) => {
       const left = leftColumn;
       const right = rightColumn;
       let serviceY = choices('Service time frame', services, f.service, left.x, 11);
       let assignmentY = choices('Work assignment', assignments, f.assignment, right.x, 11);
       if (f.service_other) serviceY = field('Specify service time frame', f.service_other, left.x, serviceY, left.width);
       if (f.assignment_description) assignmentY = field('Brief description', f.assignment_description, right.x, assignmentY, right.width);
-      serviceY = choices('Requisition type', requisitions, f.requisition, left.x, serviceY + 6);
+      const requisitionY = serviceY + 6;
+      serviceY = choices('Requisition type', requisitions, f.requisition, left.x, requisitionY);
+      if (watermark) svg.prepend(statusWatermark(watermark, 421, requisitionY + 20, .85));
       if (f.assignment_remarks) {
         const indent = 15;
         add('path', { d: `M${right.x} ${assignmentY - 8}v7h9m-3-3 3 3-3 3`, fill: 'none', stroke: '#444', 'stroke-width': 1.2 });
@@ -433,13 +466,14 @@ function paginatePrint(sections, footer, paperWidth, paperHeight) {
   return { scale, pageSections };
 }
 
-export async function preparePrint(row, paper, events, template = 'original') {
+export async function preparePrint(row, paper, events, template = 'original', showWatermark = false) {
   const paperWidth = paper === 'Letter' ? 215.9 : 210;
   const paperHeight = paper === 'Letter' ? 279.4 : 297;
   const wrapped = template === 'wrapped';
   const family = wrapped ? serif : sans;
   const fontCss = wrapped ? await loadSerifFonts() : '';
-  const { sections, otherDetails } = await (wrapped ? wrappedForm(row) : originalForm(row));
+  const watermark = showWatermark ? statusWatermarks.get(row.status) : undefined;
+  const { sections, otherDetails } = await (wrapped ? wrappedForm(row, watermark) : originalForm(row, watermark));
   const details = postApprovalSections(otherDetails, row.form.assignment_remarks, events, wrapped);
   sections.push(...details.sections);
   for (const section of sections) section.fontCss = fontCss;

@@ -2,7 +2,7 @@ import {
   config, supabase, context, adminAccounts, dashboard, pendingApprovals, record, requestOptions,
   optionDirectory, editRequestOption, addRequestOption, submit, decide, setDemoRole, currentDemoRole,
   pageSize, saveOwnName, updateOwnPassword, loadOwnPhoto, saveOwnPhoto, employeeDirectory, saveEmployeeBranches,
-  printTemplates, savePrintTemplates,
+  printSettings, savePrintSettings,
 } from './data.js';
 import { statuses, services, assignments, assignmentRemarkEntries, requisitions, canDecide, canEditRequest, skippedApproval, nextActor, eventTitle, correctionHistory, neededDateRange, dateTime, approvalTime, prfNumber } from './model.js';
 import { preparePrintImage, drawPrintImage, preparePrint, stampPrint } from './print.js';
@@ -1448,18 +1448,19 @@ app.addEventListener('click', async e => {
   } else if (action === 'print-settings' && person?.superAdmin) {
     try {
       target.disabled = true;
-      const enabled = await printTemplates();
+      const { templates: enabled, show_status_watermark: watermark } = await printSettings();
       if (!target.isConnected) return;
       target.disabled = false;
       const saved = await optionDialog('Print templates', `<p id="option-dialog-description">Enable one layout for everyone, or enable both so users can choose in Print/Export PRF.</p>
         <fieldset class="print-template-settings" aria-label="Available layouts">${Object.entries(printTemplateLabels).map(([template, label]) =>
           `<label class="branch-check"><input type="checkbox" name="template" value="${template}" ${enabled.includes(template) ? 'checked' : ''}>${label}</label>`).join('')}</fieldset>
-        ${optionDialogFooter('save', 'Save templates', 'check')}`, target, { alert: false, save: form => {
+        <label class="branch-check print-watermark-setting"><input type="checkbox" role="switch" name="watermark" ${watermark ? 'checked' : ''}>Show status watermark</label>
+        ${optionDialogFooter('save', 'Save settings', 'check')}`, target, { alert: false, save: form => {
         const templates = new FormData(form).getAll('template');
         if (!templates.length) throw new Error('Enable at least one print template.');
-        return savePrintTemplates(templates);
+        return savePrintSettings(templates, form.elements.watermark.checked);
       } });
-      if (saved) popupNotice('Print templates saved.');
+      if (saved) popupNotice('Print settings saved.');
     } catch (error) {
       popupNotice(error.message, true);
     } finally {
@@ -1548,10 +1549,10 @@ app.addEventListener('click', async e => {
     try {
       markBusy(true);
       const { row, events } = detail;
-      const templates = await printTemplates();
+      const { templates, show_status_watermark: watermark } = await printSettings();
       const template = templates[0];
-      const prepared = await preparePrint(row, paper, events, template);
-      const preview = printReturn = { button: target, scroll: window.scrollY, row, events, paper, templates, template, prepared,
+      const prepared = await preparePrint(row, paper, events, template, watermark);
+      const preview = printReturn = { button: target, scroll: window.scrollY, row, events, paper, templates, template, prepared, watermark,
         filename: row.number ?? `PRF-pending-${row.id.slice(0, 8)}` };
       printTemplateSelect.replaceChildren(...templates.map(key => new Option(printTemplateLabels[key], key)));
       printTemplateSelect.disabled = templates.length < 2;
@@ -1614,7 +1615,7 @@ async function updatePrintLayout(event) {
   printDownload.disabled = copyImageButton.disabled = true;
   popupNotice();
   try {
-    preview.prepared = await preparePrint(preview.row, size, preview.events, template);
+    preview.prepared = await preparePrint(preview.row, size, preview.events, template, preview.watermark);
     preview.template = template;
     preview.paper = paper = size;
     document.getElementById('paper').value = size;
