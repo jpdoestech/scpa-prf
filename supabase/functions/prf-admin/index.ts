@@ -24,8 +24,20 @@ Deno.serve(async (req: Request) => {
   });
   const { data: { user }, error: authError } = await db.auth.getUser(token);
   if (authError || !user) return reply({ error: 'Sign in again.' }, 401);
-  if (!user.email_confirmed_at || user.app_metadata.prf_super_admin !== true) {
-    return reply({ error: 'PRF super administrator access is required.' }, 403);
+  const superAdmin = user.email_confirmed_at && user.app_metadata.prf_super_admin === true;
+  if (!user.email_confirmed_at) return reply({ error: 'Sign in with a confirmed account.' }, 403);
+  if (!superAdmin) {
+    const caller = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    if (req.method === 'GET') {
+      const { data, error } = await caller.rpc('prf_scpa_user_directory');
+      if (error) return reply({ error: 'SCPA account management is unavailable.' }, error.code === '42501' ? 403 : 500);
+      return reply(data);
+    }
+    const { data } = await caller.rpc('prf_context');
+    if (!data?.canManageScpaUsers) return reply({ error: 'SCPA account management is unavailable.' }, 403);
   }
 
   if (req.method === 'GET') {
@@ -44,7 +56,7 @@ Deno.serve(async (req: Request) => {
         continue;
       }
       const { data: profiles, error: profileError } = await db.from('staff')
-        .select('id,name,account_role,active,branch_id,supervisor_override,hrd_override,supervisor_overrides,hrd_overrides,can_override_approval,require_officer_approval').in('id', ids);
+        .select('id,name,account_role,active,branch_id,supervisor_override,hrd_override,supervisor_overrides,hrd_overrides,can_override_approval,can_manage_scpa_users,require_officer_approval').in('id', ids);
       if (profileError) return reply({ error: 'Could not load PRF staff profiles.' }, 500);
       const { data: memberships, error: membershipError } = await db.from('staff_branch_memberships')
         .select('staff_id,branch_id').in('staff_id', ids).order('branch_id');
@@ -71,6 +83,7 @@ Deno.serve(async (req: Request) => {
           id: account.id, email: account.email ?? '', name: profile?.name ?? '',
           role: profile?.account_role ?? '', active: profile?.active ?? null,
           can_override_approval: profile?.can_override_approval ?? false,
+          can_manage_scpa_users: profile?.can_manage_scpa_users ?? false,
           require_officer_approval: profile?.require_officer_approval ?? true,
           officer_ids: assignedOfficers.get(account.id) ?? [],
           branch_id: profile?.branch_id ?? '',
@@ -94,6 +107,10 @@ Deno.serve(async (req: Request) => {
   }
 
   const action = values.action ?? 'create';
+  if (!superAdmin && (!['create','save'].includes(action) || !['employee','coordinator'].includes(values.role)
+    || !Array.isArray(values.branch_ids) || values.can_manage_scpa_users !== undefined || values.can_override_approval === true)) {
+    return reply({ error: 'You can create and edit Officer/Agent and Coordinator profiles in your assigned branches.' }, 403);
+  }
   if (action === 'list-prf-records' || action === 'delete-prf-records') {
     const startOn = values.start_on ?? null;
     const endBefore = values.end_before ?? null;
@@ -239,8 +256,9 @@ Deno.serve(async (req: Request) => {
     if (error) return reply({ error: 'Could not check the selected branches.' }, 500);
     if (count !== branchIds.length) return reply({ error: 'Choose active branches.' }, 400);
   }
-  if (values.can_override_approval !== undefined && typeof values.can_override_approval !== 'boolean') {
-    return reply({ error: 'Choose a valid approval override permission.' }, 400);
+  if ((values.can_override_approval !== undefined && typeof values.can_override_approval !== 'boolean')
+    || (values.can_manage_scpa_users !== undefined && typeof values.can_manage_scpa_users !== 'boolean')) {
+    return reply({ error: 'Choose valid account permissions.' }, 400);
   }
   if (role === 'coordinator' && (!validRoster(values.officer_ids) || !values.officer_ids.length ||
     typeof values.require_officer_approval !== 'boolean')) {
@@ -260,13 +278,20 @@ Deno.serve(async (req: Request) => {
   const profile = { name, branch_id: branch.id, ...(branchIds ? { branch_ids: branchIds } : {}), role, active, supervisor_id, hrd_id,
     ...(role === 'coordinator' ? { officer_ids: values.officer_ids, require_officer_approval: values.require_officer_approval } : {}),
     ...(usesRosters ? { supervisor_ids: values.supervisor_ids, hrd_ids: values.hrd_ids } : {}),
-    ...(values.can_override_approval === undefined ? {} : { can_override_approval: values.can_override_approval }) };
+    ...(values.can_override_approval === undefined ? {} : { can_override_approval: values.can_override_approval }),
+    ...(values.can_manage_scpa_users === undefined ? {} : { can_manage_scpa_users: values.can_manage_scpa_users }) };
+  const save = (target: string, creating: boolean) => db.rpc('prf_save_scpa_account', {
+    actor_id: user.id, user_id: target, profile, creating,
+  });
+  const saveError = (error: {code: string; message: string}) => {
+    if (error.code === '42501') return reply({ error: error.message }, 403);
+    if (error.code === 'P0001') return reply({ error: error.message }, 409);
+    if (error.code === '23503') return reply({ error: 'User account unavailable.' }, 404);
+    return reply({ error: 'Could not save the PRF profile.' }, 500);
+  };
   if (action === 'save') {
-    const { error } = await db.rpc('prf_save_staff', { user_id: id, profile });
-    if (error?.code === 'P0001') return reply({ error: error.message }, 409);
-    if (error?.code === '23503') return reply({ error: 'User account unavailable.' }, 404);
-    if (error) return reply({ error: 'Could not save the PRF profile.' }, 500);
-    return reply({ id });
+    const { error } = await save(id, false);
+    return error ? saveError(error) : reply({ id });
   }
 
   if (supervisor_id && hrd_id) {
@@ -278,12 +303,20 @@ Deno.serve(async (req: Request) => {
     }
   }
   const { data, error } = await db.auth.admin.createUser({
-    email, password, email_confirm: true, app_metadata: { prf_staff: profile },
+    email, password, email_confirm: true, app_metadata: superAdmin ? { prf_staff: profile } : {},
   });
   if (error?.code === 'email_exists' || error?.code === 'user_already_exists') {
     return reply({ error: 'An account already exists for this email.' }, 409);
   }
   if (error?.code === 'weak_password') return reply({ error: 'Choose a stronger initial password.' }, 400);
   if (error || !data.user) return reply({ error: 'Could not create the account. Check the details and try again.' }, 500);
+  if (!superAdmin) {
+    const { error: profileError } = await save(data.user.id, true);
+    if (profileError) {
+      const { error: cleanupError } = await db.auth.admin.deleteUser(data.user.id);
+      if (cleanupError) console.error('Scoped account provisioning cleanup failed', data.user.id);
+      return saveError(profileError);
+    }
+  }
   return reply({ id: data.user.id, email }, 201);
 });
