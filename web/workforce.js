@@ -58,8 +58,8 @@ export function workforceControls({ escape, icon, button, submitButton, field, a
   const action = (name, label, image, id = '') => button(name, label, 'secondary', image, attrs(id));
   const input = (name, label, value = '', type = 'text', extra = '') => field('workforce-' + name, label,
     `<input type="${type}" name="${name}" value="${escape(value)}" ${extra}>`);
-  const select = (name, label, entries, selected = '') => field('workforce-' + name, label,
-    `<select name="${name}" required><option value="">Choose an option</option>${entries.map(([id, title]) =>
+  const select = (name, label, entries, selected = '', required = true) => field('workforce-' + name, label,
+    `<select name="${name}" aria-label="${escape(label)}" ${required ? 'required' : ''}><option value="">Choose an option</option>${entries.map(([id, title]) =>
       `<option value="${escape(id)}" ${String(id) === String(selected) ? 'selected' : ''}>${escape(title)}</option>`).join('')}</select>`);
   const check = (name, label, value, checked = false) =>
     `<label class="branch-check"><input type="checkbox" name="${name}" value="${escape(value)}" ${checked ? 'checked' : ''}>${escape(label)}</label>`;
@@ -238,6 +238,10 @@ export function workforceControls({ escape, icon, button, submitButton, field, a
       const employeeField = (key, type = 'text', extra = 'maxlength="150"') =>
         input(key, fields[key], employee?.[key] ?? '', type, extra);
       const assigned = assignmentChecklist('branches', 'Assigned branches', data.branches, employee?.branch_ids ?? []);
+      const legacyBranch = form => {
+        const branchIds = new FormData(form).getAll('branches');
+        return form.elements.branch_id.value || (branchIds.length === 1 ? branchIds[0] : '');
+      };
       const content = `<div class="option-editor-fields employee-editor-fields">
         <fieldset class="employee-form-section"><legend>Personal information</legend>
           <div class="employee-form-grid">
@@ -259,15 +263,37 @@ export function workforceControls({ escape, icon, button, submitButton, field, a
             ${employeeField('position')}
           </div>
         </fieldset>
-        ${employee ? '' : `<fieldset class="employee-form-section"><legend>PRF and remarks</legend>
-          ${input('legacy_prf', 'Legacy PRF number', '', 'text', 'maxlength="80"')}${remarks(data.can_share)}</fieldset>`}
+        <fieldset class="employee-form-section"><legend>${employee ? 'Add legacy PRF' : 'PRF and remarks'}</legend>
+          ${input('legacy_prf', 'Legacy PRF number (optional)', '', 'text', 'maxlength="80"')}
+          ${employee
+            ? select('branch_id', 'PRF branch', branches(data), '', false)
+              + '<p class="muted small">Choose an assigned branch if the employee has more than one.</p>'
+              + '<p id="employee-prf-branch-error" class="employee-branch-error" role="alert" hidden>Choose one of the assigned branches for this PRF.</p>'
+            : remarks(data.can_share)}
+        </fieldset>
       </div>`;
       const label = employee ? 'Save changes' : 'Add employee';
       return optionDialog(employee ? 'Edit employee' : 'Add employee',
         content + optionDialogFooter('save', label, employee ? 'check' : 'plus'), target, {
           alert: false,
           validate: form => {
-            if (new FormData(form).has('branches')) return true;
+            const branchIds = new FormData(form).getAll('branches');
+            if (branchIds.length) {
+              if (!employee) return true;
+              const branchField = form.elements.branch_id;
+              const error = form.querySelector('#employee-prf-branch-error');
+              const valid = !form.elements.legacy_prf.value.trim() || branchIds.includes(legacyBranch(form));
+              error.hidden = valid;
+              if (valid) {
+                branchField.removeAttribute('aria-invalid');
+                branchField.removeAttribute('aria-describedby');
+                return true;
+              }
+              branchField.setAttribute('aria-invalid', 'true');
+              branchField.setAttribute('aria-describedby', error.id);
+              branchField.focus();
+              return false;
+            }
             const picker = form.querySelector('.assignment-picker');
             picker.open = true;
             picker.querySelector('.assignment-checklist').setAttribute('aria-describedby', 'employee-branch-error');
@@ -276,17 +302,24 @@ export function workforceControls({ escape, icon, button, submitButton, field, a
             return false;
           },
           confirmation: form => {
-            const { first_name, middle_name, last_name } = values(form);
+            const { first_name, middle_name, last_name, legacy_prf } = values(form);
             const name = employeeName({ first_name: first_name.trim(), middle_name: middle_name.trim(), last_name: last_name.trim() });
             const count = new FormData(form).getAll('branches').length;
             const scope = `${count} assigned ${count === 1 ? 'branch' : 'branches'}`;
+            const message = employee ? `Save changes to ${name} with ${scope}.` : `Add ${name} to the employee directory with ${scope}.`;
             return {
               title: employee ? 'Save employee changes?' : 'Add employee?',
-              message: employee ? `Save changes to ${name} with ${scope}.` : `Add ${name} to the employee directory with ${scope}.`,
+              message: employee && legacy_prf.trim() ? `${message} Record PRF ${legacy_prf.trim()} in the employee\u2019s history.` : message,
               label, glyph: employee ? 'check' : 'plus',
             };
           },
-          save: form => saveEntry('save_employee', { employee_id: employeeId, branches: new FormData(form).getAll('branches') }, form),
+          save: form => {
+            const input = { employee_id: employeeId, branches: new FormData(form).getAll('branches') };
+            if (employee && form.elements.legacy_prf.value.trim()) {
+              return saveEntry('edit_employee_with_legacy_prf', { ...input, branch_id: legacyBranch(form) }, form);
+            }
+            return saveEntry('save_employee', input, form);
+          },
         });
     }
     if (type === 'workforce-import') {

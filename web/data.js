@@ -370,6 +370,9 @@ export async function workforceView(view, id = null, search = '') {
 }
 
 export async function workforceWrite(action, input) {
+  if (action === 'edit_employee_with_legacy_prf') {
+    return unwrap(await supabase.rpc('prf_edit_employee_with_legacy_prf', { input }));
+  }
   return unwrap(await supabase.rpc('prf_workforce_write', { action, input }));
 }
 
