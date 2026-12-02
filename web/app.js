@@ -478,9 +478,9 @@ function renderUserRows() {
 }
 
 function assignmentChecklist(name, label, options, assigned, wide = '') {
-  const glyph = { branch_ids: 'building', supervisor_ids: 'users', hrd_ids: 'check', officer_ids: 'users' }[name];
+  const glyph = { branches: 'building', branch_ids: 'building', supervisor_ids: 'users', hrd_ids: 'check', officer_ids: 'users' }[name];
   return `<details name="profile-assignments" class="assignment-picker ${wide}">
-    <summary>${icon(glyph)}<strong>${escape(label)}</strong><span data-assignment-count>${assigned.length} selected</span></summary>
+    <summary>${icon(glyph)}<strong>${escape(label)}</strong><span data-assignment-count>${options.filter(option => assigned.includes(option.id)).length} selected</span></summary>
     <fieldset aria-label="${escape(label)}" class="assignment-checklist">
       ${options.length ? options.map(option => `<label class="branch-check">
         <input type="checkbox" name="${name}" value="${escape(option.id)}" ${assigned.includes(option.id) ? 'checked' : ''}>
@@ -1091,7 +1091,7 @@ const optionActions = {
 
 let optionDialogSequence = 0;
 
-function optionDialog(title, content, launcher, { sheet = false, compact = false, save, confirmation, alert = Boolean(save) } = {}) {
+function optionDialog(title, content, launcher, { sheet = false, compact = false, save, confirmation, validate, alert = Boolean(save) } = {}) {
   const dialog = document.createElement('dialog');
   dialog.className = `option-dialog${sheet ? ' option-action-sheet' : ''}${compact ? ' option-compact-dialog' : ''}`;
   const dialogId = 'option-dialog-' + ++optionDialogSequence;
@@ -1099,7 +1099,39 @@ function optionDialog(title, content, launcher, { sheet = false, compact = false
   dialog.innerHTML = `<form method="dialog"><h2 id="${dialogId}-title">${escape(title)}</h2>${content}</form>`;
   const form = dialog.querySelector('form');
   const cancel = dialog.querySelector('[data-action="dismiss-option-dialog"]');
-  cancel.addEventListener('click', () => dialog.close());
+  const editorFields = form.querySelector('.option-editor-fields');
+  const formState = () => JSON.stringify([...new FormData(form)]);
+  const initialState = editorFields ? formState() : null;
+  let saving = false;
+  let discarding = false;
+  const dismiss = async () => {
+    if (saving || discarding) return;
+    if (initialState !== null && initialState !== formState()) {
+      discarding = true;
+      const discard = await confirmTransaction({
+        title: 'Discard employee changes?', message: 'Your unsaved changes will be lost.',
+        label: 'Discard changes', glyph: 'close', destructive: true,
+      }, cancel);
+      discarding = false;
+      if (!discard) return;
+    }
+    dialog.close();
+  };
+  cancel.addEventListener('click', dismiss);
+  if (editorFields) {
+    dialog.classList.add('option-editor-dialog');
+    dialog.addEventListener('cancel', event => {
+      event.preventDefault();
+      void dismiss();
+    });
+    form.addEventListener('change', event => {
+      const checklist = event.target.closest('.assignment-checklist');
+      if (checklist && updateAssignmentCount(checklist)) {
+        form.querySelector('#employee-branch-error').hidden = true;
+        checklist.removeAttribute('aria-describedby');
+      }
+    });
+  }
   const viewport = window.visualViewport;
   const renameFields = form.querySelector('.option-rename-fields');
   const nameInput = renameFields?.querySelector('input');
@@ -1115,6 +1147,16 @@ function optionDialog(title, content, launcher, { sheet = false, compact = false
     const height = viewport?.height || window.innerHeight;
     dialog.style.setProperty('--option-height', `${height}px`);
     dialog.style.setProperty('--option-center', `${(viewport?.offsetTop ?? 0) + height / 2}px`);
+    if (editorFields) {
+      dialog.classList.toggle('option-editor-short', height < 360);
+      const focused = document.activeElement;
+      if (dialog.open && editorFields.contains(focused)) {
+        const field = focused.getBoundingClientRect();
+        const visible = editorFields.getBoundingClientRect();
+        if (field.bottom > visible.bottom - 6) editorFields.scrollTop += field.bottom - visible.bottom + 6;
+        if (field.top < visible.top + 6) editorFields.scrollTop -= visible.top - field.top + 6;
+      }
+    }
     if (!renameFields) return;
     dialog.classList.toggle('option-rename-short', height < 320);
     if (!dialog.open || document.activeElement !== nameInput) return;
@@ -1125,14 +1167,13 @@ function optionDialog(title, content, launcher, { sheet = false, compact = false
     else if (field.top < visible.top + 4) renameFields.scrollTop -= visible.top - field.top + 4;
   };
   dialog.addEventListener('focusin', fit);
-  let saving = false;
   let savedValue;
   if (save) {
     const submit = form.querySelector('button[type="submit"]');
     dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      if (saving) return;
+      if (saving || (validate && !validate(form))) return;
       saving = true;
       try {
         if (confirmation) {
@@ -1301,7 +1342,7 @@ async function loadRequestOptions(back, retry, render) {
   }
 }
 
-const workforce = workforceControls({ escape, icon, button, submitButton, field, optionDialog, optionDialogFooter, write: workforceWrite, saveAgencyAccount });
+const workforce = workforceControls({ escape, icon, button, submitButton, field, assignmentChecklist, optionDialog, optionDialogFooter, write: workforceWrite, saveAgencyAccount });
 
 async function loadRequestStaffing(id, revision = routeRevision) {
   const region = document.getElementById('request-staffing');
@@ -1432,13 +1473,18 @@ async function start() {
   }
 }
 
+function updateAssignmentCount(checklist) {
+  const count = checklist.querySelectorAll('input:checked').length;
+  checklist.parentElement.querySelector('[data-assignment-count]').textContent = `${count} selected`;
+  return count;
+}
+
 app.addEventListener('change', async e => {
   const target = e.target;
   if (target.form?.id === 'request-form') requestDirty = true;
   const checklist = target.closest('.assignment-checklist');
   if (checklist) {
-    const count = checklist.querySelectorAll('input:checked').length;
-    checklist.parentElement.querySelector('[data-assignment-count]').textContent = `${count} selected`;
+    updateAssignmentCount(checklist);
     if (target.form?.id === 'admin-form' && ['branch_ids', 'officer_ids'].includes(target.name)) updateCoordinatorProfile(target.form);
   } else if (target.form?.id === 'prf-record-filter' && target.name === 'period') {
     document.getElementById('prf-period-field').innerHTML = prfPeriodField(target.value);

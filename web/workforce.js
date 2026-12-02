@@ -52,7 +52,7 @@ function importRows(text) {
   return rows.map(row => Object.fromEntries(header.map((key, i) => [key, row[i]])));
 }
 
-export function workforceControls({ escape, icon, button, submitButton, field, optionDialog, optionDialogFooter, write, saveAgencyAccount }) {
+export function workforceControls({ escape, icon, button, submitButton, field, assignmentChecklist, optionDialog, optionDialogFooter, write, saveAgencyAccount }) {
   const entry = (label, value) => value ? `<div><dt>${label}</dt><dd>${escape(value)}</dd></div>` : '';
   const attrs = id => `data-id="${escape(id)}"`;
   const action = (name, label, image, id = '') => button(name, label, 'secondary', image, attrs(id));
@@ -235,13 +235,57 @@ export function workforceControls({ escape, icon, button, submitButton, field, o
       return selected ? edit(target,context,selected.action) : null;
     }
     if (type === 'workforce-add' || type === 'workforce-edit') {
-      const editable = Object.entries(fields).filter(([key]) => key !== 'branches');
-      return save(employee ? 'Edit employee' : 'Add employee', input('employee_code','Employee ID',employee?.employee_code,'text','maxlength="80"')
-        + editable.map(([key,label]) => input(key,label,employee?.[key] ?? '', ['birthday','hired_on'].includes(key) ? 'date' : 'text',
-          ['first_name','last_name'].includes(key) ? 'required maxlength="100"' : 'maxlength="150"')).join('')
-        + checks('branches','Assigned branches',branches(data),employee?.branch_ids)
-        + (employee ? '' : input('legacy_prf','Legacy PRF number','','text','maxlength="80"') + remarks(data.can_share)), target, form =>
-          saveEntry('save_employee',{ employee_id: employeeId, branches: new FormData(form).getAll('branches') },form));
+      const employeeField = (key, type = 'text', extra = 'maxlength="150"') =>
+        input(key, fields[key], employee?.[key] ?? '', type, extra);
+      const assigned = assignmentChecklist('branches', 'Assigned branches', data.branches, employee?.branch_ids ?? []);
+      const content = `<div class="option-editor-fields employee-editor-fields">
+        <fieldset class="employee-form-section"><legend>Personal information</legend>
+          <div class="employee-form-grid">
+            ${employeeField('first_name', 'text', 'required maxlength="100"')}
+            ${employeeField('middle_name')}
+            ${employeeField('last_name', 'text', 'required maxlength="100"')}
+            ${employeeField('birthday', 'date')}
+          </div>
+        </fieldset>
+        <fieldset class="employee-form-section"><legend>Employment</legend>
+          ${assigned}
+          <p id="employee-branch-error" class="employee-branch-error" role="alert" hidden>Select at least one branch.</p>
+          <div class="employee-form-grid">
+            ${input('employee_code', 'Employee ID', employee?.employee_code, 'text', 'maxlength="80"')}
+            ${employeeField('hired_on', 'date')}
+            ${employeeField('department')}
+            ${employeeField('position')}
+          </div>
+        </fieldset>
+        ${employee ? '' : `<fieldset class="employee-form-section"><legend>PRF and remarks</legend>
+          ${input('legacy_prf', 'Legacy PRF number', '', 'text', 'maxlength="80"')}${remarks(data.can_share)}</fieldset>`}
+      </div>`;
+      const label = employee ? 'Save changes' : 'Add employee';
+      return optionDialog(employee ? 'Edit employee' : 'Add employee',
+        content + optionDialogFooter('save', label, employee ? 'check' : 'plus'), target, {
+          alert: false,
+          validate: form => {
+            if (new FormData(form).has('branches')) return true;
+            const picker = form.querySelector('.assignment-picker');
+            picker.open = true;
+            picker.querySelector('.assignment-checklist').setAttribute('aria-describedby', 'employee-branch-error');
+            form.querySelector('#employee-branch-error').hidden = false;
+            picker.querySelector('summary').focus();
+            return false;
+          },
+          confirmation: form => {
+            const { first_name, middle_name, last_name } = values(form);
+            const name = employeeName({ first_name: first_name.trim(), middle_name: middle_name.trim(), last_name: last_name.trim() });
+            const count = new FormData(form).getAll('branches').length;
+            const scope = `${count} assigned ${count === 1 ? 'branch' : 'branches'}`;
+            return {
+              title: employee ? 'Save employee changes?' : 'Add employee?',
+              message: employee ? `Save changes to ${name} with ${scope}.` : `Add ${name} to the employee directory with ${scope}.`,
+              label, glyph: employee ? 'check' : 'plus',
+            };
+          },
+          save: form => saveEntry('save_employee', { employee_id: employeeId, branches: new FormData(form).getAll('branches') }, form),
+        });
     }
     if (type === 'workforce-import') {
       return save('Import employees',
