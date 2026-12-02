@@ -895,7 +895,14 @@ function formView(options) {
         ${shortText('service_other', 'Specify service time frame')}
         ${select('assignment', 'Work assignment', assignments)}
         ${shortText('assignment_description', 'Brief description')}
-        ${textarea('assignment_remarks', 'Detailed work assignment', 650, 3)}
+        <div id="field-assignment_remarks" class="wide assignment-remarks-editor">
+          ${field('assignment-remarks-input', 'Detailed work assignment',
+            `<textarea name="assignment_remarks" maxlength="650" rows="3" aria-describedby="assignment-remarks-help">${val('assignment_remarks')}</textarea>`)}
+          <p id="assignment-remarks-help" class="muted small">Press Enter for each new item. Two or more nonblank lines appear as bullets.</p>
+          <div id="assignment-remarks-preview" class="assignment-remarks-preview small" role="region" aria-labelledby="assignment-remarks-preview-label" hidden>
+            <p id="assignment-remarks-preview-label">Bullet preview</p><ul class="assignment-remarks"></ul>
+          </div>
+        </div>
         ${input('schedule', 'Work schedule', 'text', 'maxlength="120" placeholder="e.g., Monday to Saturday, 8 AM–5 PM" required', 'wide')}
       </div></section>
       <section class="panel request-panel request-requisition" aria-labelledby="requisition-heading">
@@ -910,9 +917,22 @@ function formView(options) {
       ${button('back', 'Cancel', 'secondary', 'close')}</div>
     </form>`);
   conditionalFields();
-  updateOfficerChoices(document.getElementById('request-form'));
+  const form = document.getElementById('request-form');
+  updateAssignmentRemarkPreview(form.elements.assignment_remarks);
+  updateOfficerChoices(form);
   window.scrollTo(0, 0);
   app.querySelector('h1').focus({ preventScroll: true });
+}
+
+function updateAssignmentRemarkPreview(input) {
+  const preview = input.form.querySelector('#assignment-remarks-preview');
+  const entries = assignmentRemarkEntries(input.value);
+  preview.hidden = entries.length < 2;
+  preview.querySelector('ul').replaceChildren(...(preview.hidden ? [] : entries.map(line => {
+    const item = document.createElement('li');
+    item.textContent = line;
+    return item;
+  })));
 }
 
 function updateOfficerChoices(form) {
@@ -1478,7 +1498,10 @@ app.addEventListener('change', async e => {
   }
 });
 app.addEventListener('input', e => {
-  if (e.target.form?.id === 'request-form' && !e.target.matches('.search-select input')) requestDirty = true;
+  if (e.target.form?.id === 'request-form' && !e.target.matches('.search-select input')) {
+    requestDirty = true;
+    if (e.target.name === 'assignment_remarks') updateAssignmentRemarkPreview(e.target);
+  }
   if (e.target.name === 'headcount' && e.target.form?.id === 'request-form' && !e.isComposing) {
     const value = e.target.value.normalize('NFKC').trim()
       .replace(/[٠-٩۰-۹]/g, digit => String('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(digit) % 10))
