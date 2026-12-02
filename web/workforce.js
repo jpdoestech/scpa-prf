@@ -251,7 +251,9 @@ export function workforceControls({ escape, icon, button, submitButton, field, a
           ${assigned}
           <p id="employee-branch-error" class="employee-branch-error" role="alert" hidden>Select at least one branch.</p>
           <div class="employee-form-grid">
-            ${input('employee_code', 'Employee ID', employee?.employee_code, 'text', 'maxlength="80"')}
+            ${employee?.employee_code
+              ? input('employee_code', 'Employee ID', employee.employee_code, 'text', 'readonly')
+              : '<div class="field"><strong>Employee ID</strong><small>Assigned automatically when saved.</small></div>'}
             ${employeeField('hired_on', 'date')}
             ${employeeField('department')}
             ${employeeField('position')}
