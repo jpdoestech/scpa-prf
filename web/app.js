@@ -1,6 +1,6 @@
 import {
   config, supabase, context, adminAccounts, dashboard, pendingApprovals, record, requestOptions,
-  optionDirectory, editRequestOption, addRequestOption, submit, decide, setDemoRole, currentDemoRole,
+  optionDirectory, editRequestOption, addRequestOption, submit, decide, listDrafts, readDraft, saveDraft, deleteDraft, submitDraft, setDemoRole, currentDemoRole,
   pageSize, saveOwnName, updateOwnPassword, loadOwnPhoto, saveOwnPhoto, employeeDirectory, saveEmployeeBranches,
   printSettings, savePrintSettings, agencyContext, workforceView, workforceWrite, saveAgencyAccount, agencyUserDirectory,
 } from './data.js';
@@ -61,6 +61,8 @@ let screen = 'requests';
 let result;
 let detail;
 let edit;
+let draft;
+let fromDrafts = false;
 let requestDirty = false;
 let page = 0;
 let filter = '';
@@ -224,7 +226,7 @@ function showLoginError(message = '') {
 function renderFrame(content) {
   app.setAttribute('aria-busy', 'false');
   const section = ['detail', 'new'].includes(screen) ? screenOrigin : screen === 'options' ? optionOrigin?.mode
-    : screen === 'workforce-request' ? 'workforce' : screen === 'agency-users' ? 'admin' : screen;
+    : screen === 'drafts' ? 'requests' : screen === 'workforce-request' ? 'workforce' : screen === 'agency-users' ? 'admin' : screen;
   const nav = (name, label, glyph) => `<button data-action="${name}" ${section === name ? 'aria-current="page"' : ''}
     ${name === 'inbox' ? 'aria-describedby="pending-approval-summary"' : ''}>${icon(glyph)}<span>${label}</span>
     ${name === 'inbox' ? '<span id="pending-approval-count" class="pending-count" aria-hidden="true" hidden></span>' : ''}
@@ -322,7 +324,7 @@ function listView() {
   renderFrame(`<div class="heading register-heading request-heading">
     <h1 tabindex="-1">${inbox ? 'Approval inbox' : 'My requests'}</h1>
     <div class="actions">${person.canManageOptions ? button('request-options', 'Request options', 'secondary', 'list') : ''}
-      ${inbox || person.adminOnly ? '' : button('new', 'New request', 'primary', 'plus')}</div>
+      ${inbox || person.adminOnly ? '' : button('drafts', 'Drafts', 'secondary', 'archive') + button('new', 'New request', 'primary', 'plus')}</div>
     </div>
     ${person.adminOnly ? `<section class="panel panel-content profile-setup">
       <h2>Set up your staff profile</h2><p>${inbox
@@ -432,6 +434,34 @@ async function goList(mode = 'requests', restore = false) {
     const trigger = [...app.querySelectorAll('button[data-action]')].find(node =>
       previous.id ? node.dataset.id === previous.id : node.dataset.action === 'new');
     trigger?.focus({ preventScroll: true });
+  }
+}
+
+async function openDrafts(message = '') {
+  const revision = ++routeRevision;
+  clearTimeout(searchTimer);
+  screen = 'drafts';
+  const header = `<div class="heading register-heading request-heading"><h1 tabindex="-1">Drafts</h1>
+    ${backButton('requests', 'Back to requests')}</div>`;
+  renderFrame(`${header}<p class="empty" role="status">Loading drafts…</p>`);
+  window.scrollTo(0, 0);
+  try {
+    const rows = await listDrafts();
+    if (revision !== routeRevision) return;
+    renderFrame(`${header}<section class="panel request-panel" aria-label="Private request drafts">
+      <h2>${icon('lock')}Private drafts</h2>
+      <div class="draft-register"><p class="muted small">Only you can see your drafts. They expire 30 days after the last save.</p>
+      ${rows.length ? `<ul class="draft-list">${rows.map(row => `<li><div><strong>${escape(row.position || 'Untitled request')}</strong>
+        <p class="muted small">Saved ${escape(dateTime(row.updated_at))} · Expires ${escape(dateTime(row.expires_at))}</p></div>
+        <div class="actions">${button('resume-draft', 'Resume', 'secondary', 'edit', `data-id="${escape(row.id)}"`)}
+        ${button('delete-draft', 'Delete', 'secondary', 'close', `data-id="${escape(row.id)}" data-version="${row.version}"`)}</div>
+      </li>`).join('')}</ul>` : '<p class="empty">You have no saved drafts.</p>'}</div></section>`);
+    popupNotice(message);
+    app.querySelector('h1')?.focus({ preventScroll: true });
+  } catch (error) {
+    if (revision !== routeRevision) return;
+    renderFrame(`${header}<p class="empty">Unable to load drafts. ${button('drafts', 'Try again', 'secondary', 'retry')}</p>`);
+    popupNotice(error.message, true);
   }
 }
 
@@ -851,7 +881,7 @@ function requestOptionFields(options, values, officerField) {
 }
 
 function formView(options) {
-  const values = edit?.form ?? {};
+  const values = edit?.form ?? draft?.form ?? {};
   const val = name => escape(values[name]);
   const input = (name, label, type, options, opts) =>
     field(name, label, `<input name="${name}" type="${type}" value="${val(name)}" ${options}>`, opts);
@@ -866,23 +896,23 @@ function formView(options) {
   const delegate = !edit && person.role === 'coordinator';
   const officerField = delegate ? field('request-officer', 'Request on behalf of', `<select name="officer_id" data-search-select required>
     <option value="">Choose an Officer/Agent</option>${(options.officers ?? []).map(officer =>
-      `<option value="${escape(officer.id)}" data-branches="${escape(JSON.stringify(officer.branches ?? []))}">${escape(officer.name)}</option>`).join('')}
+      `<option value="${escape(officer.id)}" data-branches="${escape(JSON.stringify(officer.branches ?? []))}" ${officer.id === values.officer_id ? 'selected' : ''}>${escape(officer.name)}</option>`).join('')}
     </select><small id="officer-availability" hidden>No assigned Officer/Agent covers this branch.</small>`)
     : edit?.officer_name ? `<div class="field"><strong>Request on behalf of</strong><p>${escape(edit.officer_name)}</p></div>` : '';
 
-  const heading = edit ? (edit.status === 'returned' ? 'Revise request' : 'Edit request') : 'New request';
+  const heading = edit ? (edit.status === 'returned' ? 'Revise request' : 'Edit request') : draft ? 'Edit draft' : 'New request';
   const editingPending = edit && edit.status !== 'returned';
   const autoApprove = !edit && person.role === 'hrd';
   const submitLabel = editingPending ? 'Save changes' : autoApprove ? 'Submit and approve'
     : (edit ? 'Resubmit' : 'Submit') + (delegate || edit?.officer_id ? ' request' : ' to supervisor');
   renderFrame(`<div class="heading register-heading request-editor-heading"><div><h1 tabindex="-1">${heading}</h1>
-      <div class="request-editor-context">${edit ? badge(edit.status) : ''}<p>${escape(person.name)}</p></div></div>${backButton('back', 'Back to requests')}</div>
+      <div class="request-editor-context">${edit ? badge(edit.status) : ''}<p>${escape(person.name)}</p></div></div>${backButton('back', fromDrafts ? 'Back to drafts' : 'Back to requests')}</div>
     <form id="request-form" class="sheet request-editor">
       ${editingPending && edit.officer_approval_required && edit.officer_at
         ? '<p class="muted small">Saving changes requires another Officer/Agent review.</p>' : ''}
       <section class="panel request-panel" aria-labelledby="personnel-heading">
         <h2 id="personnel-heading">${icon('users')}Personnel needed</h2><div class="field-grid">
-        ${requestOptionFields(options, { ...values, branch: edit?.branch_name ?? person.branch }, officerField)}
+        ${requestOptionFields(options, { ...values, branch: edit?.branch_name ?? draft?.form.branch ?? person.branch }, officerField)}
         ${input('headcount', 'Number of personnel', 'text', 'inputmode="numeric" pattern="[1-9][0-9]{0,3}" title="Enter a whole number from 1 to 9,999." required')}
         <fieldset class="request-dates"><legend>Date needed</legend><div class="request-date-inputs">
           ${input('needed', 'From', 'date', 'aria-label="Date needed from" required')}
@@ -914,6 +944,7 @@ function formView(options) {
         ${input('allowance', 'Allowance (optional)', 'text', 'maxlength="40"')}
       </div></section>
       <div class="actions request-editor-actions">${submitButton(submitLabel, editingPending ? 'check' : 'send')}
+      ${edit ? '' : button('save-draft', 'Save draft', 'secondary', 'archive', 'data-mutation')}
       ${button('back', 'Cancel', 'secondary', 'close')}</div>
     </form>`);
   conditionalFields();
@@ -972,6 +1003,13 @@ function conditionalFields() {
   form.elements.reason.disabled = !reasonLabel;
 }
 
+function requestChangeComparison(changes, className = 'timeline-changes') {
+  return `<dl class="${className}">${changes.map(({ label, from, to }) => `<div>
+    <dt>${escape(label)}</dt><dd class="request-change-from"><b>From</b><span>${escape(from)}</span></dd>
+    <dd class="request-change-to"><b>To</b><span>${escape(to)}</span></dd>
+  </div>`).join('')}</dl>`;
+}
+
 function detailView() {
   const { row: r, events } = detail;
   const f = r.form;
@@ -987,6 +1025,14 @@ function detailView() {
   const decision = canDecide(r, person.id);
   const skipped = person.canOverrideApproval ? skippedApproval(r, person.id) : '';
   const mayEdit = canEditRequest(r, person.id);
+  const latestEdit = events.findLast(event => event.action === 'edited' || event.action === 'resubmitted');
+  const latestChanges = latestEdit ? correctionHistory(latestEdit) : [];
+  const reviewChanges = latestEdit && (decision || skipped) ? `<section class="panel request-panel" aria-labelledby="request-changes-heading">
+    <h2 id="request-changes-heading">${icon('edit')}Latest request changes</h2>
+    <div class="review-change-summary"><p class="muted small">${escape(latestEdit.actor_name)} / ${escape(dateTime(latestEdit.occurred_at))}</p>
+    ${latestChanges.length ? requestChangeComparison(latestChanges, 'timeline-changes review-changes')
+      : `<p class="muted small">${latestEdit.changes ? 'No field values changed in the latest update.' : 'Before and after values were unavailable for this edit.'}</p>`}
+    </div></section>` : '';
   const approvalDates = fieldEntry(r.officer_approval_required ? 'Officer/Agent approved' : 'Officer/Agent step auto-approved', approvalTime(r.officer_at)) +
     fieldEntry('Supervisor approved', approvalTime(r.supervisor_at)) +
     fieldEntry(r.hrd_submission_auto_approved ? 'Automatically approved' : 'HRD approved', approvalTime(r.hrd_at));
@@ -1019,6 +1065,7 @@ function detailView() {
         </dl></div>${approvalDates ? `<div><h3>Approval dates</h3><dl class="details">${approvalDates}</dl></div>` : ''}
       </div></section>
       <div class="request-review-rail">
+      ${reviewChanges}
       ${decision || skipped ? `<section class="panel request-panel" aria-labelledby="request-review-heading"><h2 id="request-review-heading">${icon('check')}Review request</h2>
         <form id="decision-form" class="request-review-form">
           <label class="field">Decision<select name="decision" required>
@@ -1037,9 +1084,7 @@ function detailView() {
         return `<li class="timeline-${escape(e.action)}"><strong>${escape(eventTitle(e))}</strong>
           <p class="timeline-meta">${escape(e.actor_name)} · <time datetime="${escape(e.occurred_at)}">${escape(dateTime(e.occurred_at))}</time></p>
           ${e.note ? `<p class="timeline-note">${escape(e.note)}</p>` : ''}
-          ${changes.length ? `<dl class="timeline-changes">${changes.map(({ label, from, to }) => `<div>
-            <dt>${escape(label)}</dt><dd><b>From</b><span>${escape(from)}</span></dd><dd><b>To</b><span>${escape(to)}</span></dd>
-          </div>`).join('')}</dl>` : ''}</li>`;
+          ${changes.length ? requestChangeComparison(changes) : ''}</li>`;
       }).join('')}</ol>` : '<p class="muted small">No timeline events yet.</p>'}</div></section>
       </div>
     </div>${config.demo ? '' : '<div id="request-staffing" class="workforce-stack"></div>'}`);
@@ -1072,13 +1117,14 @@ async function openRecord(id, origin = screenOrigin, message = '') {
   }
 }
 
-async function startRequest(row = null) {
+async function startRequest(row = null, savedDraft = null) {
   clearTimeout(searchTimer);
   screen = 'new';
   edit = row;
+  draft = savedDraft;
   requestDirty = false;
-  pendingId = row?.id ?? crypto.randomUUID();
-  await loadRequestOptions(backButton('back', 'Back to requests'), 'retry-request', formView);
+  pendingId = row?.id ?? draft?.id ?? crypto.randomUUID();
+  await loadRequestOptions(backButton('back', fromDrafts ? 'Back to drafts' : 'Back to requests'), 'retry-request', formView);
 }
 
 const optionActions = {
@@ -1602,7 +1648,7 @@ app.addEventListener('click', async e => {
   const review = screen === 'detail' ? document.getElementById('decision-form') : null;
   const hasReviewChanges = review && (review.elements.decision.value || review.elements.note.value);
   const hasRequestChanges = (screen === 'new' && requestDirty) || hasReviewChanges;
-  if (hasRequestChanges && ['back', 'requests', 'inbox', 'admin', 'profile', 'revise', 'workforce'].includes(action)) {
+  if (hasRequestChanges && ['back', 'requests', 'inbox', 'admin', 'profile', 'revise', 'workforce', 'drafts'].includes(action)) {
     const title = hasReviewChanges ? 'Discard review changes?' : 'Discard request changes?';
     const discard = await optionDialog(title, `<p id="option-dialog-description">Your unsaved changes will be lost.</p>
       ${optionDialogFooter('discard', 'Discard changes', 'close', true)}`, target, { alert: true });
@@ -1752,16 +1798,54 @@ app.addEventListener('click', async e => {
   } else if (action === 'retry-list') {
     popupNotice();
     await refreshList();
+  } else if (action === 'drafts' && person && !person.adminOnly) {
+    await openDrafts();
+  } else if (action === 'resume-draft' && screen === 'drafts') {
+    const revision = routeRevision;
+    try {
+      const saved = await readDraft(id);
+      if (revision !== routeRevision) return;
+      screenOrigin = 'requests';
+      fromDrafts = true;
+      await startRequest(null, saved);
+    } catch (error) {
+      if (revision === routeRevision) popupNotice(error.message, true);
+    }
+  } else if (action === 'delete-draft' && screen === 'drafts') {
+    const removed = await confirmTransaction({
+      title: 'Delete this draft?', message: 'The saved draft will be permanently deleted.',
+      label: 'Delete draft', glyph: 'close', destructive: true,
+    }, target, () => deleteDraft(id, Number(target.dataset.version)));
+    if (removed) await openDrafts('Draft deleted.');
+  } else if (action === 'save-draft' && screen === 'new' && !edit) {
+    const form = target.form;
+    if (!await confirmTransaction({
+      title: 'Save private draft?', message: 'Only you can see it. The draft expires 30 days after this save.',
+      label: 'Save draft', glyph: 'archive',
+    }, target)) return;
+    markBusy(true);
+    try {
+      draft = await saveDraft({ id: pendingId, form: Object.fromEntries(new FormData(form)), version: draft?.version });
+      requestDirty = false;
+      popupNotice('Draft saved. Find it under My requests \u2192 Drafts.');
+    } catch (error) {
+      popupNotice(error.message, true);
+    } finally {
+      markBusy(false);
+    }
   } else if (action === 'new' && !person?.adminOnly) {
     requestListReturn = { mode: screen, page, filter, inboxStatus, search, scroll: window.scrollY };
     screenOrigin = 'requests';
+    fromDrafts = false;
     await startRequest();
   } else if (action === 'revise' && detail && canEditRequest(detail.row, person?.id)) {
+    fromDrafts = false;
     await startRequest(detail.row);
   } else if (action === 'retry-request') {
-    await startRequest(edit);
+    await startRequest(edit, draft);
   } else if (action === 'back') {
     if (screen === 'new' && edit) await openRecord(edit.id);
+    else if (screen === 'new' && fromDrafts) await openDrafts();
     else await goList(screenOrigin, true);
   } else if (action === 'record') {
     requestListReturn = { mode: screen, id, page, filter, inboxStatus, search, scroll: window.scrollY };
@@ -1789,6 +1873,8 @@ app.addEventListener('click', async e => {
     });
     if (!signedOut) return;
     requestDirty = adminDirty = false;
+    draft = null;
+    fromDrafts = false;
     ++routeRevision;
     ++listRevision;
     clearTimeout(searchTimer);
@@ -2113,7 +2199,10 @@ app.addEventListener('submit', async event => {
       const messageText = autoApprove ? 'This HRD request will be approved immediately and receive its PRF number.'
         : editingPending ? 'Save the updated details to this PRF.' : 'Send this PRF into its approval workflow.';
       if (!await confirm(label + '?', messageText, label, 'send')) return;
-      const row = await submit({ id: pendingId, form: values, version: edit?.version });
+      const row = draft
+        ? await submitDraft({ id: draft.id, form: values, version: draft.version })
+        : await submit({ id: pendingId, form: values, version: edit?.version });
+      draft = null;
       requestDirty = false;
       const recipient = row.status === 'officer' ? 'the Officer/Agent' : 'the supervisor';
       const message = row.hrd_submission_auto_approved ? `Request approved as ${row.number}.`

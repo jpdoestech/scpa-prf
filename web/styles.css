@@ -638,3 +638,14 @@ textarea{resize:vertical}
 @media(max-width:500px){
   .employee-form-grid{grid-template-columns:minmax(0,1fr)}
 }
+
+.review-change-summary{display:grid;gap:.35rem}
+.review-change-summary .timeline-changes{margin:0}
+.review-changes dd{padding:.22rem .35rem;border-radius:5px}
+.review-changes .request-change-from{background:var(--white)}
+.review-changes .request-change-to{background:#e5f2ea;color:var(--deep)}
+.draft-register > p:first-child{margin:0}
+.draft-list{list-style:none;margin:.5rem 0 0;padding:0}
+.draft-list li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.4rem .75rem;padding:.55rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.draft-list li:last-child{padding-bottom:0}
+.draft-list p{margin:.1rem 0 0}

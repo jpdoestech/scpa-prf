@@ -58,6 +58,11 @@ function savedDemo() {
 }
 let demoRows = config.demo ? savedDemo() : [];
 let demoRole = 'employee';
+let demoDrafts = [];
+if (config.demo) {
+  try { demoDrafts = JSON.parse(localStorage.getItem('scpa-prf-demo-drafts')) ?? []; }
+  catch { /* The demo can run without browser storage. */ }
+}
 function saveDemo() {
   try { localStorage.setItem('scpa-prf-demo-v1', JSON.stringify(demoRows)); } catch {
     // The sample workflow still works in memory when browser storage is disabled.
@@ -285,6 +290,75 @@ function nextDemoPrfNumber(at) {
   return `PRF-${year}-${String(last + 1).padStart(5, '0')}`;
 }
 
+const draftExpiry = 30 * 24 * 60 * 60 * 1000;
+const ownedDraft = row => row.owner_id === demoPeople[demoRole].id && Date.parse(row.expires_at) > Date.now();
+function saveDemoDrafts() {
+  demoDrafts = demoDrafts.filter(row => Date.parse(row.expires_at) > Date.now());
+  try { localStorage.setItem('scpa-prf-demo-drafts', JSON.stringify(demoDrafts)); }
+  catch { /* The demo can run without browser storage. */ }
+}
+
+export async function listDrafts() {
+  if (config.demo) {
+    saveDemoDrafts();
+    return demoDrafts.filter(ownedDraft).sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+      .map(row => ({ ...row, position: row.form.position }));
+  }
+  const rows = [];
+  for (let offset = 0; ; offset += 100) {
+    const batch = unwrap(await supabase.from('prf_request_drafts').select('id,position:form->>position,updated_at,expires_at,version')
+      .order('updated_at', { ascending: false }).order('id').range(offset, offset + 99));
+    rows.push(...batch);
+    if (batch.length < 100) return rows;
+  }
+}
+
+export async function readDraft(id) {
+  const draft = config.demo ? demoDrafts.find(row => row.id === id && ownedDraft(row))
+    : unwrap(await supabase.from('prf_request_drafts').select('id,form,expires_at,version').eq('id', id).maybeSingle());
+  if (!draft) throw new Error('This draft has expired or is unavailable.');
+  return draft;
+}
+
+export async function saveDraft({ id, form, version }) {
+  if (!config.demo) return unwrap(await supabase.rpc('prf_save_draft', {
+    draft_id: id, input: form, expected_version: version ?? null,
+  }));
+  const previous = demoDrafts.find(row => row.id === id);
+  if ((previous && (!ownedDraft(previous) || previous.version !== version)) || (!previous && version != null)
+    || demoRows.some(row => row.id === id)) throw new Error('This draft has expired or changed.');
+  const saved = { id, owner_id: demoPeople[demoRole].id, form, version: (version ?? 0) + 1,
+    updated_at: new Date().toISOString(), expires_at: new Date(Date.now() + draftExpiry).toISOString() };
+  demoDrafts = [...demoDrafts.filter(row => row.id !== id), saved];
+  saveDemoDrafts();
+  return saved;
+}
+
+export async function deleteDraft(id, version) {
+  if (!config.demo) {
+    const deleted = unwrap(await supabase.from('prf_request_drafts').delete().eq('id', id).eq('version', version).select('id'));
+    if (deleted.length) return;
+  } else if (demoDrafts.some(row => row.id === id && row.version === version && ownedDraft(row))) {
+    demoDrafts = demoDrafts.filter(row => row.id !== id);
+    saveDemoDrafts();
+    return;
+  }
+  throw new Error('This draft has expired or changed. Reopen Drafts to refresh.');
+}
+
+export async function submitDraft({ id, form, version }) {
+  if (!config.demo) return unwrap(await supabase.rpc('prf_submit_draft', {
+    draft_id: id, input: form, expected_version: version,
+  }));
+  const submitted = demoRows.find(row => row.id === id && mine(row));
+  if (submitted) return submitted;
+  const draft = await readDraft(id);
+  if (draft.version !== version) throw new Error('This draft has changed. Open it again from Drafts.');
+  const row = await submit({ id, form });
+  await deleteDraft(id, version);
+  return row;
+}
+
 export async function submit({ id, form, version }) {
   if (!config.demo) return unwrap(await supabase.rpc('prf_submit', {
     request_id: id, input: form, expected_version: version ?? null,
@@ -310,7 +384,7 @@ export async function submit({ id, form, version }) {
     demoRows.unshift(row);
   }
   const changes = {};
-  if (action === 'resubmitted') {
+  if (action === 'resubmitted' || action === 'edited') {
     const before = { ...row.form, branch_name: row.branch_name };
     const after = { ...details, branch_name: branch || row.branch_name };
     for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
