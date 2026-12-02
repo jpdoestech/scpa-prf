@@ -1301,7 +1301,7 @@ async function loadRequestOptions(back, retry, render) {
   }
 }
 
-const workforce = workforceControls({ escape, button, field, optionDialog, optionDialogFooter, write: workforceWrite, saveAgencyAccount });
+const workforce = workforceControls({ escape, icon, button, submitButton, field, optionDialog, optionDialogFooter, write: workforceWrite, saveAgencyAccount });
 
 async function loadRequestStaffing(id, revision = routeRevision) {
   const region = document.getElementById('request-staffing');
@@ -1318,7 +1318,7 @@ async function loadRequestStaffing(id, revision = routeRevision) {
   }
 }
 
-async function openWorkforce(requestId = '', message = '') {
+async function openWorkforce(requestId = '', message = '', { searchFocus = false, employeeId } = {}) {
   clearTimeout(searchTimer);
   const revision = ++routeRevision;
   screen = requestId ? 'workforce-request' : 'workforce';
@@ -1329,7 +1329,9 @@ async function openWorkforce(requestId = '', message = '') {
     if (requestId) workforceRequest = data;
     else { workforceData = data; workforceRequest = null; }
     renderFrame(`<div class="workforce-stack">${requestId ? workforce.staffing(data) : workforce.workspace(data, workforceSearch, person.superAdmin)}</div>`);
-    app.querySelector('h1')?.focus({ preventScroll: true });
+    const target = searchFocus ? app.querySelector('#workforce-search-field')
+      : employeeId ? [...app.querySelectorAll('[data-action="workforce-employee-actions"]')].find(button => button.dataset.id === employeeId) : null;
+    (target ?? app.querySelector('h1'))?.focus({ preventScroll: true });
     popupNotice(message);
   } catch (error) {
     if (revision !== routeRevision) return;
@@ -1370,6 +1372,9 @@ async function handleWorkforceAction(target) {
     if (action === 'workforce') {
       workforceSearch = '';
       await openWorkforce();
+    } else if (action === 'workforce-clear-search') {
+      workforceSearch = '';
+      await openWorkforce('', '', { searchFocus: true });
     } else if (action === 'workforce-request') await openWorkforce(id);
     else if (action === 'workforce-retry') await loadRequestStaffing(detail.row.id);
     else if (action === 'employee-history') await workforce.history(id,target);
@@ -1384,7 +1389,7 @@ async function handleWorkforceAction(target) {
         await loadRequestStaffing(detail.row.id);
         popupNotice('Staffing change saved.');
       } else if (screen === 'workforce-request') await openWorkforce(workforceRequest.request.id,'Staffing change saved.');
-      else if (action !== 'workforce-permissions') await openWorkforce('','Changes saved.');
+      else if (action !== 'workforce-permissions') await openWorkforce('', 'Changes saved.', { employeeId: id });
       else popupNotice('Employee access saved.');
     }
   } catch (error) {
@@ -1969,7 +1974,7 @@ app.addEventListener('submit', async event => {
   }
   if (form.id === 'workforce-search') {
     workforceSearch = values.search.trim();
-    await openWorkforce();
+    await openWorkforce('', '', { searchFocus: true });
     return;
   }
   let started = false;

@@ -577,4 +577,47 @@ textarea{resize:vertical}
 .workforce-list>li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.4rem .75rem;padding:.55rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .workforce-list p{margin:.18rem 0 0}
 .workforce-remarks{white-space:pre-wrap;overflow-wrap:anywhere}
-#workforce-search{align-items:end;margin:.55rem 0}
+.workforce-stack > .heading{margin-bottom:0}
+.workforce-panel-header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.55rem .75rem;padding:.65rem .8rem;border-bottom:1px solid var(--line);border-radius:13px 13px 0 0;background:var(--surface-subtle)}
+.workforce-panel-header h2{display:flex;align-items:center;gap:.45rem;margin:0;color:var(--deep);font-size:1rem;letter-spacing:normal}
+.workforce-panel-header p{margin:0}
+.workforce-panel-body{padding:.65rem .8rem;min-width:0;overflow-wrap:anywhere}
+.workforce-panel-body > .workforce-list:first-child{margin-top:0}
+.workforce-panel-body > .workforce-list:first-child > li:first-child{border-top:0;padding-top:0}
+.workforce-panel-body h3{margin:.8rem 0 0}
+#workforce-search{display:flex;flex-wrap:wrap;gap:.45rem .6rem;align-items:end;padding:.65rem .8rem}
+#workforce-search .field{flex:0 1 22rem;min-width:0}
+.workforce-search-input{flex:auto}
+.workforce-result-count{margin:0 0 .65rem auto;color:var(--muted);font-size:.82rem}
+.employee-directory-table{width:100%;table-layout:fixed;border-collapse:collapse;text-align:left}
+.employee-directory-table th,.employee-directory-table td{padding:.48rem .8rem;border-top:1px solid var(--line)}
+.employee-directory-table th{background:var(--surface-subtle);color:var(--deep);font-size:.79rem}
+.employee-directory-table th:first-child{width:3.45rem}
+.employee-directory-table th:last-child{width:16rem}
+.employee-directory-table tbody tr:hover,.employee-directory-table tbody tr:focus-within{background:#f7faf8}
+.employee-directory-number{color:var(--muted);font-variant-numeric:tabular-nums;font-size:.85rem}
+.employee-directory-name{display:flex;flex-wrap:wrap;align-items:center;gap:.18rem .5rem;overflow-wrap:anywhere}
+.employee-directory-name .badge{text-transform:capitalize}
+.employee-directory-meta{margin:.1rem 0 0;overflow-wrap:anywhere}
+.employee-directory-actions{text-align:right}
+.employee-directory-actions .button + .button{margin-inline-start:.35rem}
+.employee-directory > .empty{margin:0;padding:.85rem;border-top:1px solid var(--line)}
+.workforce-staffing-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem;margin:0 0 .65rem}
+.workforce-staffing-counts > div{padding:.35rem .5rem;border:1px solid var(--line);border-radius:8px;background:var(--surface-subtle)}
+.workforce-staffing-counts dt{color:var(--muted);font-size:.76rem}
+.workforce-staffing-counts dd{margin:0;color:var(--deep);font-size:1.15rem;font-weight:750;font-variant-numeric:tabular-nums}
+.workforce-history .details{padding:.6rem;border:1px solid var(--line);border-radius:8px;background:var(--surface-subtle)}
+.workforce-history-heading{margin:.7rem 0 .4rem;font-size:.95rem}
+.workforce-history .branch-check{margin-top:.3rem}
+@media(max-width:600px){
+  #workforce-search .field{flex-basis:100%}
+  .workforce-result-count{align-self:center;margin:0 0 0 auto}
+  .employee-directory-table,.employee-directory-table thead,.employee-directory-table tbody{display:block}
+  .employee-directory-table tr{display:grid;grid-template-columns:2.25rem minmax(0,1fr);padding:0 .65rem;border-top:1px solid var(--line)}
+  .employee-directory-table thead tr{background:var(--surface-subtle)}
+  .employee-directory-table th,.employee-directory-table td{min-width:0;padding:.36rem 0;border:0}
+  .employee-directory-table th:last-child{position:absolute;width:1px;height:1px;padding:0;clip-path:inset(50%);overflow:hidden}
+  .employee-directory-table .employee-directory-actions{grid-column:2;display:flex;flex-wrap:wrap;gap:.35rem;padding:0 0 .42rem;text-align:left}
+  .employee-directory-actions:empty{display:none}
+  .employee-directory-actions .button + .button{margin:0}
+}
