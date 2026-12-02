@@ -851,7 +851,7 @@ function requestOptionFields(options, values, officerField) {
 }
 
 function formView(options) {
-  const values = { ...edit?.form, needed_to: edit?.form.needed_to ?? edit?.form.needed };
+  const values = edit?.form ?? {};
   const val = name => escape(values[name]);
   const input = (name, label, type, options, opts) =>
     field(name, label, `<input name="${name}" type="${type}" value="${val(name)}" ${options}>`, opts);
@@ -872,7 +872,8 @@ function formView(options) {
 
   const heading = edit ? (edit.status === 'returned' ? 'Revise request' : 'Edit request') : 'New request';
   const editingPending = edit && edit.status !== 'returned';
-  const submitLabel = editingPending ? 'Save changes'
+  const autoApprove = !edit && person.role === 'hrd';
+  const submitLabel = editingPending ? 'Save changes' : autoApprove ? 'Submit and approve'
     : (edit ? 'Resubmit' : 'Submit') + (delegate || edit?.officer_id ? ' request' : ' to supervisor');
   renderFrame(`<div class="heading register-heading request-editor-heading"><div><h1 tabindex="-1">${heading}</h1>
       <div class="request-editor-context">${edit ? badge(edit.status) : ''}<p>${escape(person.name)}</p></div></div>${backButton('back', 'Back to requests')}</div>
@@ -885,7 +886,7 @@ function formView(options) {
         ${input('headcount', 'Number of personnel', 'text', 'inputmode="numeric" pattern="[1-9][0-9]{0,3}" title="Enter a whole number from 1 to 9,999." required')}
         <fieldset class="request-dates"><legend>Date needed</legend><div class="request-date-inputs">
           ${input('needed', 'From', 'date', 'aria-label="Date needed from" required')}
-          ${input('needed_to', 'To', 'date', `aria-label="Date needed to" min="${val('needed')}" required`)}
+          ${input('needed_to', 'To (optional)', 'date', `aria-label="Date needed to" min="${val('needed')}"`)}
         </div></fieldset>
       </div></section>
       <section class="panel request-panel" aria-labelledby="assignment-heading">
@@ -967,7 +968,8 @@ function detailView() {
   const skipped = person.canOverrideApproval ? skippedApproval(r, person.id) : '';
   const mayEdit = canEditRequest(r, person.id);
   const approvalDates = fieldEntry(r.officer_approval_required ? 'Officer/Agent approved' : 'Officer/Agent step auto-approved', approvalTime(r.officer_at)) +
-    fieldEntry('Supervisor approved', approvalTime(r.supervisor_at)) + fieldEntry('HRD approved', approvalTime(r.hrd_at));
+    fieldEntry('Supervisor approved', approvalTime(r.supervisor_at)) +
+    fieldEntry(r.hrd_submission_auto_approved ? 'Automatically approved' : 'HRD approved', approvalTime(r.hrd_at));
   renderFrame(`${backButton('back', screenOrigin === 'inbox' ? 'Back to approval inbox' : 'Back to requests')}
     <div class="heading request-detail-heading"><div><p class="record-number">${escape(prfNumber(r))}</p><h1 tabindex="-1">${escape(f.position)}</h1>
       <div class="status-line">${badge(r.status)}${next ? `<span class="muted small">Next action by ${escape(next)}</span>` : ''}</div></div>
@@ -2032,14 +2034,16 @@ app.addEventListener('submit', async event => {
       else await openAdmin(values.account_id, 'PRF profile saved.');
     } else if (form.id === 'request-form') {
       const editingPending = edit && edit.status !== 'returned';
-      const label = editingPending ? 'Save request changes' : edit ? 'Resubmit request' : 'Submit request';
-      const messageText = editingPending ? 'Save the updated details to this PRF.' : 'Send this PRF into its approval workflow.';
+      const autoApprove = !edit && person.role === 'hrd';
+      const label = editingPending ? 'Save request changes' : edit ? 'Resubmit request' : autoApprove ? 'Submit and approve' : 'Submit request';
+      const messageText = autoApprove ? 'This HRD request will be approved immediately and receive its PRF number.'
+        : editingPending ? 'Save the updated details to this PRF.' : 'Send this PRF into its approval workflow.';
       if (!await confirm(label + '?', messageText, label, 'send')) return;
       const row = await submit({ id: pendingId, form: values, version: edit?.version });
       requestDirty = false;
       const recipient = row.status === 'officer' ? 'the Officer/Agent' : 'the supervisor';
-      const message = editingPending ? 'Request updated.'
-        : `Request ${edit ? 'resubmitted' : 'submitted'} to ${recipient}.`;
+      const message = row.hrd_submission_auto_approved ? `Request approved as ${row.number}.`
+        : editingPending ? 'Request updated.' : `Request ${edit ? 'resubmitted' : 'submitted'} to ${recipient}.`;
       await openRecord(row.id, screenOrigin, message);
     } else if (form.id === 'decision-form') {
       const request = detail.row;

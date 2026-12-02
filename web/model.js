@@ -71,7 +71,10 @@ export const eventTitle = e => {
   if (e.action === 'submitted') return 'Request submitted';
   if (e.action === 'edited') return 'Request edited';
   if (e.action === 'resubmitted') return 'Request resubmitted';
-  if (e.stage === 'officer' && e.action === 'auto_approved') return 'Officer/Agent step auto-approved';
+  if (e.action === 'auto_approved') {
+    if (e.stage === 'hrd') return 'Automatically approved on HRD submission';
+    if (e.stage === 'officer') return 'Officer/Agent step auto-approved';
+  }
   if (e.action === 'approval_override') return e.stage === 'hrd'
     ? 'HRD approved with override (Supervisor step skipped)'
     : 'Supervisor approved with override (HRD step skipped)';

@@ -222,7 +222,7 @@ async function originalForm(row, watermark) {
     line(approvalTime(row.supervisor_at), 393, 900.6, 179, 905);
   }
   if (row.hrd_at) {
-    line(row.hrd_name, 144, 912, 207, 920);
+    line(row.hrd_submission_auto_approved ? 'Automatic approval' : row.hrd_name, 144, 912, 207, 920);
     line(approvalTime(row.hrd_at), 393, 912, 179, 920);
   }
 
@@ -327,7 +327,8 @@ async function wrappedForm(row, watermark) {
     text('APPROVAL', 7, 13, 11, 'bold', '#fff');
     text('Approvers confirm that the request accurately represents the position.', 2, 30);
     let y = fields(43, ['Supervisor', row.supervisor_at ? row.supervisor_name : ''], ['Date', approvalTime(row.supervisor_at)]);
-    y = fields(y, ['Authorized HRD officer', row.hrd_at ? row.hrd_name : ''], ['Date', approvalTime(row.hrd_at)]);
+    const hrdApproval = row.hrd_submission_auto_approved ? 'Automatic approval' : row.hrd_at ? row.hrd_name : '';
+    y = fields(y, ['Authorized HRD officer', hrdApproval], ['Date', approvalTime(row.hrd_at)]);
     return y;
   }));
   return { sections, otherDetails: f.qualifications ? [['Qualifications', f.qualifications]] : [] };
