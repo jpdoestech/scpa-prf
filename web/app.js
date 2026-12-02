@@ -817,7 +817,11 @@ async function saveRequestOption(target) {
   const confirmed = await optionDialog(target.getAttribute('aria-label'),
     `<div class="option-rename-fields">${optionNameField(kind)}</div>
     ${optionDialogFooter('add', 'Add and select', 'check', false, false)}`, target,
-    { save: form => addRequestOption(kind, form.elements.name.value.trim()) });
+    { alert: false, confirmation: form => ({
+      title: `Add ${optionKinds[kind].toLowerCase()}?`,
+      message: `“${form.elements.name.value.trim()}” will be added to the dropdown and selected for this request.`,
+      label: 'Add and select',
+    }), save: form => addRequestOption(kind, form.elements.name.value.trim()) });
   if (confirmed) {
     const savedName = confirmed.value;
     if (kind === 'branch') adminDirectory = null;
@@ -1063,11 +1067,14 @@ const optionActions = {
   delete: { label: 'Delete', icon: 'close', message: 'This permanently removes the option from the directory. Existing requests keep their saved values.' },
 };
 
-function optionDialog(title, content, launcher, { sheet = false, compact = false, save, alert = Boolean(save) } = {}) {
+let optionDialogSequence = 0;
+
+function optionDialog(title, content, launcher, { sheet = false, compact = false, save, confirmation, alert = Boolean(save) } = {}) {
   const dialog = document.createElement('dialog');
   dialog.className = `option-dialog${sheet ? ' option-action-sheet' : ''}${compact ? ' option-compact-dialog' : ''}`;
-  dialog.setAttribute('aria-labelledby', 'option-dialog-title');
-  dialog.innerHTML = `<form method="dialog"><h2 id="option-dialog-title">${escape(title)}</h2>${content}</form>`;
+  const dialogId = 'option-dialog-' + ++optionDialogSequence;
+  dialog.setAttribute('aria-labelledby', dialogId + '-title');
+  dialog.innerHTML = `<form method="dialog"><h2 id="${dialogId}-title">${escape(title)}</h2>${content}</form>`;
   const form = dialog.querySelector('form');
   const cancel = dialog.querySelector('[data-action="dismiss-option-dialog"]');
   cancel.addEventListener('click', () => dialog.close());
@@ -1075,7 +1082,12 @@ function optionDialog(title, content, launcher, { sheet = false, compact = false
   const renameFields = form.querySelector('.option-rename-fields');
   const nameInput = renameFields?.querySelector('input');
   if (alert && !renameFields) dialog.setAttribute('role', 'alertdialog');
-  if (form.querySelector('#option-dialog-description')) dialog.setAttribute('aria-describedby', 'option-dialog-description');
+  const description = form.querySelector('#option-dialog-description');
+  if (description) {
+    description.id = dialogId + '-description';
+    description.classList.add('option-dialog-description');
+    dialog.setAttribute('aria-describedby', description.id);
+  }
   if (renameFields) dialog.classList.add('option-rename-dialog');
   const fit = () => {
     const height = viewport?.height || window.innerHeight;
@@ -1099,10 +1111,15 @@ function optionDialog(title, content, launcher, { sheet = false, compact = false
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (saving) return;
-      saving = submit.disabled = cancel.disabled = true;
-      if (noticePopup?.parentNode === dialog) dismissNotice();
-      form.setAttribute('aria-busy', 'true');
+      saving = true;
       try {
+        if (confirmation) {
+          const details = typeof confirmation === 'function' ? confirmation(form) : confirmation;
+          if (!await confirmTransaction(details, submit)) return;
+        }
+        submit.disabled = cancel.disabled = true;
+        if (noticePopup?.parentNode === dialog) dismissNotice();
+        form.setAttribute('aria-busy', 'true');
         savedValue = await save(form);
         dialog.close('saved');
       } catch (err) {
@@ -1139,6 +1156,20 @@ function optionDialogFooter(action, label, glyph, destructive = false, focusCanc
     ${button('dismiss-option-dialog', 'Cancel', 'secondary', 'close', focusCancel ? 'autofocus' : '')}
     <button class="button ${destructive ? 'option-confirm-delete' : 'primary'}" type="submit" value="${action}">${icon(glyph)}${label}</button>
   </div>`;
+}
+
+let confirmingTransaction = false;
+
+async function confirmTransaction({ title, message, label, glyph = 'check', destructive = false }, launcher, save) {
+  if (confirmingTransaction) return false;
+  confirmingTransaction = true;
+  try {
+    return Boolean(await optionDialog(title,
+      `<p id="option-dialog-description">${escape(message)}</p>${optionDialogFooter('confirm', label, glyph, destructive)}`,
+      launcher, { compact: true, alert: true, save }));
+  } finally {
+    confirmingTransaction = false;
+  }
 }
 
 function confirmOption(action, name, launcher, save, updatedName) {
@@ -1494,19 +1525,20 @@ app.addEventListener('click', async e => {
   const { action, id } = target.dataset;
   const review = screen === 'detail' ? document.getElementById('decision-form') : null;
   const hasReviewChanges = review && (review.elements.decision.value || review.elements.note.value);
-  if (((screen === 'new' && requestDirty) || hasReviewChanges) && ['back', 'requests', 'inbox', 'admin', 'profile', 'signout', 'revise', 'workforce'].includes(action)) {
+  const hasRequestChanges = (screen === 'new' && requestDirty) || hasReviewChanges;
+  if (hasRequestChanges && ['back', 'requests', 'inbox', 'admin', 'profile', 'revise', 'workforce'].includes(action)) {
     const title = hasReviewChanges ? 'Discard review changes?' : 'Discard request changes?';
     const discard = await optionDialog(title, `<p id="option-dialog-description">Your unsaved changes will be lost.</p>
       ${optionDialogFooter('discard', 'Discard changes', 'close', true)}`, target, { alert: true });
     if (!discard) return;
   }
-  const leavingProfile = screen === 'profile' && ['close-profile', 'requests', 'inbox', 'admin', 'signout'].includes(action);
+  const leavingProfile = screen === 'profile' && ['close-profile', 'requests', 'inbox', 'admin', 'signout', 'workforce'].includes(action);
   const profileChanged = leavingProfile && (
     document.getElementById('profile-name').elements.display_name.value !== person.name ||
     document.getElementById('profile-photo').elements.photo.files.length ||
     [...app.querySelectorAll('#profile-password input')].some(input => input.value)
   );
-  if (profileChanged || (adminDirty && ['admin', 'requests', 'inbox', 'profile', 'signout', 'workforce'].includes(action))) {
+  if (action !== 'signout' && (profileChanged || (adminDirty && ['admin', 'requests', 'inbox', 'profile', 'workforce'].includes(action)))) {
     const discard = await optionDialog('Discard account changes?', `<p id="option-dialog-description">Your unsaved changes will be lost.</p>
       ${optionDialogFooter('discard', 'Discard changes', 'close', true)}`, target, { alert: true });
     if (!discard) return;
@@ -1602,11 +1634,10 @@ app.addEventListener('click', async e => {
         <fieldset class="print-template-settings" aria-label="Available layouts">${Object.entries(printTemplateLabels).map(([template, label]) =>
           `<label class="branch-check"><input type="checkbox" name="template" value="${template}" ${enabled.includes(template) ? 'checked' : ''}>${label}</label>`).join('')}</fieldset>
         <label class="branch-check print-watermark-setting"><input type="checkbox" role="switch" name="watermark" ${watermark ? 'checked' : ''}>Show status watermark</label>
-        ${optionDialogFooter('save', 'Save settings', 'check')}`, target, { alert: false, save: form => {
-        const templates = new FormData(form).getAll('template');
-        if (!templates.length) throw new Error('Enable at least one print template.');
-        return savePrintSettings(templates, form.elements.watermark.checked);
-      } });
+        ${optionDialogFooter('save', 'Save settings', 'check')}`, target, { alert: false, confirmation: form => {
+        if (!form.querySelector('input[name="template"]:checked')) throw new Error('Enable at least one print template.');
+        return { title: 'Save print settings?', message: 'The template and watermark settings will apply to everyone.', label: 'Save settings' };
+      }, save: form => savePrintSettings(new FormData(form).getAll('template'), form.elements.watermark.checked) });
       if (saved) popupNotice('Print settings saved.');
     } catch (error) {
       popupNotice(error.message, true);
@@ -1671,8 +1702,17 @@ app.addEventListener('click', async e => {
       else focusSelect(footer.querySelector('select'));
     }
   } else if (action === 'signout') {
-    const { error } = await supabase.auth.signOut({ scope: 'local' });
-    if (error) return popupNotice(error.message, true);
+    const signedOut = await confirmTransaction({
+      title: 'Sign out?', label: 'Sign out', glyph: 'exit',
+      message: hasRequestChanges || profileChanged || adminDirty
+        ? 'You will sign out on this device and lose your unsaved changes.'
+        : 'This will end your session on this device.',
+    }, target, async () => {
+      const { error } = await supabase.auth.signOut({ scope: 'local' });
+      if (error) throw error;
+    });
+    if (!signedOut) return;
+    requestDirty = adminDirty = false;
     ++routeRevision;
     ++listRevision;
     clearTimeout(searchTimer);
@@ -1783,65 +1823,81 @@ async function updatePrintLayout(event) {
 }
 printTemplateSelect.addEventListener('change', updatePrintLayout);
 printPaperSize.addEventListener('change', updatePrintLayout);
+async function downloadPreparedPrf(preview, format) {
+  const { prepared, layer } = preview;
+  preview.downloading = printDownload.disabled = printDownloadFormat.disabled = true;
+  printTemplateSelect.disabled = printPaperSize.disabled = true;
+  printDownload.setAttribute('aria-busy', 'true');
+  try {
+    let file;
+    if (format === 'pdf') {
+      const { createPrintPdf } = await import('./print-pdf.js');
+      file = await createPrintPdf(prepared, layer);
+    } else {
+      // Encode PNG within the tap to retain user activation for mobile downloads.
+      const data = drawPrintImage(prepared, layer, 'Downloaded').toDataURL('image/png').split(',')[1];
+      if (!data) throw new Error('Image unavailable.');
+      const bytes = Uint8Array.from(atob(data), value => value.charCodeAt(0));
+      file = new Blob([bytes], { type: 'image/png' });
+    }
+    if (printReturn !== preview || preview.prepared !== prepared) return;
+    if (preview.url) URL.revokeObjectURL(preview.url);
+    preview.url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = preview.url;
+    link.download = `${preview.filename}.${format}`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+  } catch {
+    if (printReturn === preview) popupNotice(`Could not download the ${format.toUpperCase()}. Printing is still available.`, true);
+  } finally {
+    preview.downloading = false;
+    if (printReturn === preview) {
+      printDownloadFormat.disabled = false;
+      printDownload.disabled = !preview.layer;
+      printTemplateSelect.disabled = preview.templates.length < 2;
+      printPaperSize.disabled = false;
+      printDownload.removeAttribute('aria-busy');
+    }
+  }
+}
+
+async function copyPreparedPrf(preview) {
+  try {
+    const canvas = drawPrintImage(preview.prepared, preview.layer, 'Copied');
+    const image = new Promise((resolve, reject) => canvas.toBlob(blob => {
+      if (blob) resolve(blob);
+      else reject(new Error('Image unavailable.'));
+    }, 'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })]);
+    if (printReturn === preview) popupNotice('PRF image copied.');
+  } catch {
+    if (printReturn === preview) popupNotice('Could not copy the image. Choose PNG under Download as to save a copy.', true);
+  }
+}
+
 printPreview.addEventListener('click', async event => {
-  const action = event.target.closest('button')?.dataset.action;
+  const target = event.target.closest('button[data-action]');
+  const action = target?.dataset.action;
+  const preview = printReturn;
+  if (!preview) return;
   if (action === 'send-to-printer') {
-    stampPrint(printReturn.prepared);
+    if (!await confirmTransaction({
+      title: 'Print this PRF?', message: 'Open the print dialog with the selected template and paper size.', label: 'Print', glyph: 'print',
+    }, target)) return;
+    stampPrint(preview.prepared);
     window.print();
-  } else if (action === 'download-print' && printReturn?.layer) {
-    const preview = printReturn;
-    if (preview.downloading) return;
+  } else if (action === 'download-print' && preview.layer && !preview.downloading) {
     const format = printDownloadFormat.value;
-    const { prepared, layer } = preview;
-    preview.downloading = printDownload.disabled = printDownloadFormat.disabled = true;
-    printTemplateSelect.disabled = printPaperSize.disabled = true;
-    printDownload.setAttribute('aria-busy', 'true');
-    try {
-      let file;
-      if (format === 'pdf') {
-        const { createPrintPdf } = await import('./print-pdf.js');
-        file = await createPrintPdf(prepared, layer);
-      } else {
-        // Encode PNG within the tap to retain user activation for mobile downloads.
-        const data = drawPrintImage(prepared, layer, 'Downloaded').toDataURL('image/png').split(',')[1];
-        if (!data) throw new Error('Image unavailable.');
-        const bytes = Uint8Array.from(atob(data), value => value.charCodeAt(0));
-        file = new Blob([bytes], { type: 'image/png' });
-      }
-      if (printReturn !== preview || preview.prepared !== prepared) return;
-      if (preview.url) URL.revokeObjectURL(preview.url);
-      preview.url = URL.createObjectURL(file);
-      const link = document.createElement('a');
-      link.href = preview.url;
-      link.download = `${preview.filename}.${format}`;
-      document.body.append(link);
-      link.click();
-      link.remove();
-    } catch {
-      if (printReturn === preview) popupNotice(`Could not download the ${format.toUpperCase()}. Printing is still available.`, true);
-    } finally {
-      preview.downloading = false;
-      if (printReturn === preview) {
-        printDownloadFormat.disabled = false;
-        printDownload.disabled = !preview.layer;
-        printTemplateSelect.disabled = preview.templates.length < 2;
-        printPaperSize.disabled = false;
-        printDownload.removeAttribute('aria-busy');
-      }
-    }
-  } else if (action === 'copy-print' && printReturn?.layer) {
-    const preview = printReturn;
-    try {
-      const canvas = drawPrintImage(preview.prepared, preview.layer, 'Copied');
-      const image = new Promise((resolve, reject) => canvas.toBlob(blob => {
-        if (blob) resolve(blob);
-        else reject(new Error('Image unavailable.'));
-      }, 'image/png'));
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })]);
-      if (printReturn === preview) popupNotice('PRF image copied.');
-    } catch {
-      if (printReturn === preview) popupNotice('Could not copy the image. Choose PNG under Download as to save a copy.', true);
-    }
+    const type = format.toUpperCase();
+    await confirmTransaction({
+      title: `Download ${type}?`, message: `Save a ${type} copy of this PRF to this device.`, label: `Download ${type}`, glyph: 'download',
+    }, target, () => downloadPreparedPrf(preview, format));
+  } else if (action === 'copy-print' && preview.layer) {
+    await confirmTransaction({
+      title: 'Copy PRF image?', message: 'Copy this PRF image to the clipboard so you can paste it elsewhere.', label: 'Copy image', glyph: 'copy',
+    }, target, () => copyPreparedPrf(preview));
   } else if (action === 'close-print') {
     printPreview.hidden = true;
     app.hidden = false;
@@ -1886,21 +1942,31 @@ app.addEventListener('submit', async event => {
     } else await openRequestOptions('Option added.', true);
     return;
   }
-  markBusy(true);
-  popupNotice();
+  if (form.id === 'workforce-search') {
+    workforceSearch = values.search.trim();
+    await openWorkforce();
+    return;
+  }
+  let started = false;
+  const confirm = async (title, message, label, glyph = 'check') => {
+    if (!await confirmTransaction({ title, message, label, glyph }, event.submitter ?? document.activeElement)) return false;
+    started = true;
+    markBusy(true);
+    popupNotice();
+    return true;
+  };
   try {
     if (form.id === 'login-form') {
-      showLoginError();
       const email = values.email.trim().toLowerCase();
+      if (!await confirm('Sign in?', `Sign in to Personnel Requests as ${email} on this device.`, 'Sign in', 'enter')) return;
+      showLoginError();
       const { error } = await supabase.auth.signInWithPassword({ email, password: values.password });
       if (error) throw error;
       await start();
-    } else if (form.id === 'workforce-search') {
-      workforceSearch = values.search.trim();
-      await openWorkforce();
     } else if (form.id === 'profile-name' && accountUser) {
       const name = values.display_name.trim();
       if (!name || name.length > 100) throw new Error('Enter a display name of 1 to 100 characters.');
+      if (!await confirm('Save display name?', `Your display name will be “${name}”.`, 'Save name')) return;
       person.name = await saveOwnName(name, person.adminOnly || person.agency);
       if (person.adminOnly || person.agency) accountUser.user_metadata.prf_display_name = person.name;
       form.elements.display_name.value = person.name;
@@ -1908,6 +1974,7 @@ app.addEventListener('submit', async event => {
       refreshProfileHeader();
       popupNotice('Display name saved.');
     } else if (form.id === 'profile-photo' && accountUser) {
+      if (!await confirm('Save profile picture?', 'The selected image will replace your current profile picture.', 'Save picture')) return;
       setProfilePhoto(await saveOwnPhoto(accountUser.id, values.photo));
       form.reset();
       form.querySelector('output').textContent = '';
@@ -1918,10 +1985,12 @@ app.addEventListener('submit', async event => {
       if (values.new_password.length < 12 || new TextEncoder().encode(values.new_password).length > 72) {
         throw new Error('Use a password of at least 12 characters and no more than 72 bytes.');
       }
+      if (!await confirm('Change password?', 'Use the new password the next time you sign in.', 'Change password', 'lock')) return;
       accountUser = await updateOwnPassword(accountUser.email, values.current_password, values.new_password);
       form.reset();
       popupNotice('Password changed.');
     } else if (form.id === 'employee-branches-form' && person?.canManageOptions && !person.superAdmin) {
+      if (!await confirm('Save branch assignments?', 'This updates the branches this Officer/Agent can access.', 'Save assignments')) return;
       await saveEmployeeBranches(form.dataset.id, formData.getAll('branch_ids'));
       adminDirectory = null;
       adminDirty = false;
@@ -1942,6 +2011,12 @@ app.addEventListener('submit', async event => {
           values.can_manage_scpa_users = eligible && form.elements.can_manage_scpa_users.checked;
         }
       }
+      const accountConfirmation = {
+        create: ['Create account?', `Create a sign-in for ${values.email} with the selected role and branches.`, 'Create account', 'plus'],
+        save: ['Save account changes?', 'Apply the selected profile, roles, and access settings.', 'Save changes'],
+        reset: ['Reset this password?', 'The user will need the new password the next time they sign in.', 'Reset password', 'lock'],
+      }[values.action];
+      if (!accountConfirmation || !await confirm(...accountConfirmation)) return;
       const account = await adminAccounts(values);
       adminDirty = false;
       if (values.action !== 'reset') adminDirectory = null;
@@ -1957,6 +2032,9 @@ app.addEventListener('submit', async event => {
       else await openAdmin(values.account_id, 'PRF profile saved.');
     } else if (form.id === 'request-form') {
       const editingPending = edit && edit.status !== 'returned';
+      const label = editingPending ? 'Save request changes' : edit ? 'Resubmit request' : 'Submit request';
+      const messageText = editingPending ? 'Save the updated details to this PRF.' : 'Send this PRF into its approval workflow.';
+      if (!await confirm(label + '?', messageText, label, 'send')) return;
       const row = await submit({ id: pendingId, form: values, version: edit?.version });
       requestDirty = false;
       const recipient = row.status === 'officer' ? 'the Officer/Agent' : 'the supervisor';
@@ -1965,12 +2043,15 @@ app.addEventListener('submit', async event => {
       await openRecord(row.id, screenOrigin, message);
     } else if (form.id === 'decision-form') {
       const request = detail.row;
-      const save = () => decide({ id: request.id, version: request.version, decision: values.decision, note: values.note });
       const override = values.decision === 'override';
-      const row = override ? (await optionDialog('Approve with override?', `<p id="option-dialog-description">
-        This finalizes the PRF and skips ${escape(skippedApproval(request, person.id))} approval. Your reason will appear in the request timeline.
-        </p>${optionDialogFooter('override', 'Approve with override', 'check')}`, form.elements.decision, { save }))?.value : await save();
-      if (!row) return;
+      const decisionConfirmation = {
+        approve: ['Approve this request?', 'Record this approval and continue the PRF workflow.', 'Approve request'],
+        return: ['Return for correction?', 'Send the PRF back to the requester with your reason.', 'Return request'],
+        disapprove: ['Disapprove this request?', 'Close the PRF and record your reason in its timeline.', 'Disapprove request'],
+        override: ['Approve with override?', `This finalizes the PRF and skips ${skippedApproval(request, person.id)} approval. Your reason will appear in the timeline.`, 'Approve with override'],
+      }[values.decision];
+      if (!decisionConfirmation || !await confirm(...decisionConfirmation)) return;
+      const row = await decide({ id: request.id, version: request.version, decision: values.decision, note: values.note });
       void refreshApprovalCount(true);
       await openRecord(row.id, screenOrigin, override ? 'Approval override recorded.' : 'Decision recorded.');
     }
@@ -1980,7 +2061,7 @@ app.addEventListener('submit', async event => {
     }
     else popupNotice(err.message, true);
   } finally {
-    markBusy(false);
+    if (started) markBusy(false);
   }
 });
 

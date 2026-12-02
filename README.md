@@ -24,6 +24,7 @@ Use the shared `data-search-select` control for searchable directories. Choosing
 - Use the repository’s **UI/UX Pro Max** skill for workflow, responsive layout, and usability checks. Use **UI Styling** for shared button variants, status badges, form spacing, dialog focus, and CSS tokens. Follow `AGENTS.md` and build on the existing JavaScript components and stylesheet.
 - Use the Users and request lists as the reference for compact panels, readable status badges, and icon-and-text actions. Keep one primary action per form. Group related inputs in clearly titled panels and let the layout reflow without changing reading or keyboard order.
 - Keep labels visible, touch targets at least 44px, and phone inputs at 16px. Use native controls for fixed choices and dates. Return focus to the launcher when dismissing a dialog and to the field when adding and selecting an option. Confirm before discarding unsaved edits.
+- Confirm sign-in, sign-out, record and setting changes, review decisions, and print, download, or copy actions in the shared alert dialog. Cancel restores focus and keeps any edits.
 - Verify new layouts at 320px and 390px, then tablet and desktop widths. Exercise keyboard focus, long labels, validation, and the complete form flow with test data.
 
 ## Approval and paper defaults

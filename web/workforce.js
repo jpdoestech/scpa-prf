@@ -71,8 +71,17 @@ export function workforceControls({ escape, button, field, optionDialog, optionD
       + check('shared','Share this remark with authorized SCPA users','yes') : '');
   const list = (rows, missing) => rows.length ? `<ul class="workforce-list">${rows.join('')}</ul>` : `<p class="muted">${missing}</p>`;
   const title = label => `<div class="heading"><h1 tabindex="-1">${label}</h1></div>`;
-  const save = (label, html, target, callback, buttonLabel = 'Save') => optionDialog(label,
-    `${html}${optionDialogFooter('save', buttonLabel, 'check')}`, target, { save: callback, alert: false });
+  const save = (label, html, target, callback, buttonLabel = 'Save', mode = 'edit') => {
+    const actionLabel = buttonLabel === 'Save' ? 'Save changes' : buttonLabel;
+    return optionDialog(label, `${html}${optionDialogFooter('save', buttonLabel, 'check')}`, target, {
+      save: callback, alert: mode === 'confirmation',
+      confirmation: mode === 'edit' ? form => form.elements.remove?.checked ? {
+        title: 'Remove access rule?', message: 'The remaining role and user access rules will apply.', label: 'Remove rule', destructive: true,
+      } : {
+        title: actionLabel + '?', message: 'This will record the changes you just entered.', label: actionLabel,
+      } : undefined,
+    });
+  };
   const closeButton = () => `<div class="actions option-dialog-footer">${button('dismiss-option-dialog','Close','secondary','close','autofocus')}</div>`;
   const saveEntry = (name, data, form, extra = {}) => write(name, { ...values(form), shared: Boolean(form.elements.shared?.checked), ...data, ...extra });
 
@@ -157,7 +166,7 @@ export function workforceControls({ escape, button, field, optionDialog, optionD
   async function permissionsDialog(target) {
     const data = await workforceView('permissions');
     const subjectOptions = [...Object.entries(roles), ...data.users.map(user => ['user:' + user.id, user.label])];
-    const chosen = await save('Employee access', select('subject','Apply rules to',subjectOptions), target, form => values(form).subject, 'Continue');
+    const chosen = await save('Employee access', select('subject','Apply rules to',subjectOptions), target, form => values(form).subject, 'Continue', 'read');
     if (!chosen) return null;
     const subject = chosen.value;
     const policy = data.rules.find(rule => rule.subject === subject);
@@ -232,7 +241,7 @@ export function workforceControls({ escape, button, field, optionDialog, optionD
       input('candidate_name','Candidate name','','text','required maxlength="160"') + remarks(false),
       target,form => saveEntry('pool',{request_id},form));
     if (type === 'workforce-remove-candidate') return save('Remove candidate?',
-      '<p>This removes the candidate from the private shortlist.</p>',target,() => write('remove_candidate',{request_id,candidate_id:id}),'Remove candidate');
+      '<p>This removes the candidate from the private shortlist.</p>',target,() => write('remove_candidate',{request_id,candidate_id:id}),'Remove candidate','confirmation');
     if (type === 'workforce-deploy') {
       const change = req.changes.find(change => change.id === id);
       const found = await save('Find an employee',
@@ -240,7 +249,7 @@ export function workforceControls({ escape, button, field, optionDialog, optionD
           const directory = await workforceView('workspace',request_id,values(form).employee_search.trim());
           if (!directory.employees.length) throw new Error('No active employees match in this PRF branch.');
           return directory.employees;
-        },'Find employees');
+        },'Find employees','read');
       if (!found) return null;
       const capacity = req.request.headcount;
       return save(change ? 'Assign substitute or reliever' : 'Deploy employee',
