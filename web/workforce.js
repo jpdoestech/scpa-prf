@@ -206,15 +206,20 @@ export function workforceControls({ escape, icon, button, submitButton, field, a
     const role = subject.startsWith('user:') ? data.users.find(user => 'user:' + user.id === subject)?.role : subject;
     const initial = policy ?? data.rules.find(rule => rule.subject === role);
     const agency = ['agency_admin','agency_staff'].includes(role);
+    const workspaceAllowed = policy?.can_open_workspace ?? data.rules.find(rule => rule.subject === role)?.can_open_workspace ?? agency;
     const actionNames = agency ? Object.keys(permissions).filter(key => key !== 'request_change') : ['history','request_change'];
     return save('Edit employee access',
       '<p class="muted">User rules replace role defaults and apply only to assigned branches.</p>'
-      + (agency ? '' : checks('fields','Employee fields',Object.entries(fields),initial?.fields))
-      + checks('actions','Permissions',actionNames.map(key => [key,permissions[key]]),initial?.actions)
+      + '<fieldset class="print-template-settings"><legend>Workspace access</legend>'
+      + check('can_open_workspace','Open Employees workspace','yes',workspaceAllowed)
+      + '<p class="muted small">Turning this off hides Employees and blocks employee records and staffing in requests.</p></fieldset>'
+      + (agency || role === 'super_admin' ? '' : checks('fields','Employee fields',Object.entries(fields),initial?.fields))
+      + (role === 'super_admin' ? '' : checks('actions','Permissions',actionNames.map(key => [key,permissions[key]]),initial?.actions))
       + (policy ? check('remove','Remove this rule','yes') : ''), target, form => {
         const formData = new FormData(form);
         return write(form.elements.remove?.checked ? 'delete_permission' : 'save_permission',
-          { subject, fields: formData.getAll('fields'), actions: formData.getAll('actions') });
+          { subject, fields: formData.getAll('fields'), actions: formData.getAll('actions'),
+            can_open_workspace: formData.has('can_open_workspace') });
       });
   }
 

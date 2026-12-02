@@ -235,7 +235,7 @@ function renderFrame(content) {
     <nav class="nav" aria-label="Main navigation">${person.agency ? '' : nav('requests', 'My requests', 'list')}
       ${person.approver || person.superAdmin ? nav('inbox', 'Approval inbox', 'inbox') : ''}
       ${person.superAdmin || person.canManageOptions || canManageAgencyUsers() ? nav('admin', 'Users', 'users') : ''}
-      ${!config.demo && (person.role || person.superAdmin) ? nav('workforce', 'Employees', 'users') : ''}</nav>
+      ${canAccessEmployees() ? nav('workforce', 'Employees', 'users') : ''}</nav>
     ${person.approver || person.superAdmin ? '<span id="pending-approval-summary" class="sr-only" role="status"></span>' : ''}
     <header class="page-top"><div class="account">
       ${config.demo ? `<span class="demo-tag">Demo</span><select id="demo-role" aria-label="Demo role">
@@ -634,6 +634,7 @@ function renderBranchForm() {
 }
 
 const canManageScpaUsers = () => person?.superAdmin || person?.canManageScpaUsers;
+const canAccessEmployees = () => !config.demo && Boolean(person?.canAccessEmployees ?? person?.agency);
 const canManageAgencyUsers = () => person?.superAdmin || (person?.agency && person.role === 'agency_admin');
 
 function usersTabs(current) {
@@ -693,7 +694,8 @@ async function openAdmin(view = '', message = '', focusTab = false) {
       renderFrame(`<div class="heading register-heading users-heading"><h1 tabindex="-1">Users</h1>
         <div class="actions">${person.superAdmin ? `<details class="user-tools"><summary class="button secondary">${icon('more')}Tools</summary>
           <div class="user-tools-list">${hasBranchDirectory ? button('new-branch', 'Add branch', 'secondary', 'plus') : ''}
-            ${requestOptionsAction}${button('print-settings', 'Print templates', 'secondary', 'print', 'aria-haspopup="dialog"')}
+            ${requestOptionsAction}${button('workforce-permissions', 'Employee access', 'secondary', 'lock', 'aria-haspopup="dialog"')}
+            ${button('print-settings', 'Print templates', 'secondary', 'print', 'aria-haspopup="dialog"')}
             ${button('manage-prf-records', 'Manage PRF records', 'secondary', 'archive')}</div></details>
 ` : requestOptionsAction}${canManageScpaUsers() ? button('new-user', 'New user', 'primary', 'plus') : ''}</div></div>
         ${usersTabs('scpa')}<div ${usersPanelAttrs('scpa')}><section class="panel users-panel" aria-label="User accounts">
@@ -1087,7 +1089,7 @@ function detailView() {
           ${changes.length ? requestChangeComparison(changes) : ''}</li>`;
       }).join('')}</ol>` : '<p class="muted small">No timeline events yet.</p>'}</div></section>
       </div>
-    </div>${config.demo ? '' : '<div id="request-staffing" class="workforce-stack"></div>'}`);
+    </div>${canAccessEmployees() ? '<div id="request-staffing" class="workforce-stack"></div>' : ''}`);
 }
 
 let screenOrigin = 'requests';
@@ -1391,6 +1393,7 @@ async function loadRequestOptions(back, retry, render) {
 const workforce = workforceControls({ escape, icon, button, submitButton, field, assignmentChecklist, optionDialog, optionDialogFooter, write: workforceWrite, saveAgencyAccount });
 
 async function loadRequestStaffing(id, revision = routeRevision) {
+  if (!canAccessEmployees()) return;
   const region = document.getElementById('request-staffing');
   if (!region) return;
   try {
@@ -1409,6 +1412,14 @@ async function openWorkforce(requestId = '', message = '', { searchFocus = false
   clearTimeout(searchTimer);
   const revision = ++routeRevision;
   screen = requestId ? 'workforce-request' : 'workforce';
+  if (!canAccessEmployees()) {
+    if (person.agency && canManageAgencyUsers()) return openAgencyUsers();
+    if (!person.agency) return goList();
+    renderFrame('<div class="heading"><h1 tabindex="-1">Employees access unavailable</h1></div>'
+      + '<p class="panel panel-content">Contact your PRF administrator if you need employee access.</p>');
+    app.querySelector('h1')?.focus({ preventScroll: true });
+    return;
+  }
   if (!workforceData || requestId) renderFrame('<p class="empty" role="status">Loading workforce records…</p>');
   try {
     const data = await (requestId ? workforceView('request', requestId) : workforceView('workspace',null,workforceSearch));
@@ -1465,7 +1476,15 @@ async function handleWorkforceAction(target) {
     } else if (action === 'workforce-request') await openWorkforce(id);
     else if (action === 'workforce-retry') await loadRequestStaffing(detail.row.id);
     else if (action === 'employee-history') await workforce.history(id,target);
-    else if (action === 'workforce-account') {
+    else if (action === 'workforce-permissions' && person.superAdmin) {
+      const saved = await workforce.edit(target, { admin: true });
+      if (!saved) return;
+      const previouslyAllowed = canAccessEmployees();
+      const profile = await context();
+      person.canAccessEmployees = profile?.canAccessEmployees ?? false;
+      if (previouslyAllowed !== canAccessEmployees()) await openAdmin('', 'Employee access saved.');
+      else popupNotice('Employee access saved.');
+    } else if (action === 'workforce-account') {
       if (screen !== 'agency-users' || !canManageAgencyUsers() || !agencyAccountsDirectory) return;
       const saved = await workforce.edit(target,{ data:agencyAccountsDirectory, admin:person.superAdmin });
       if (saved) await openAgencyUsers({ savedId:id, message:'Agency account saved.' });
@@ -1476,8 +1495,7 @@ async function handleWorkforceAction(target) {
         await loadRequestStaffing(detail.row.id);
         popupNotice('Staffing change saved.');
       } else if (screen === 'workforce-request') await openWorkforce(workforceRequest.request.id,'Staffing change saved.');
-      else if (action !== 'workforce-permissions') await openWorkforce('', 'Changes saved.', { employeeId: id });
-      else popupNotice('Employee access saved.');
+      else await openWorkforce('', 'Changes saved.', { employeeId: id });
     }
   } catch (error) {
     popupNotice(error.message,true);
@@ -1497,7 +1515,7 @@ async function start() {
     const user = supabase ? (await supabase.auth.getUser()).data.user : null;
     accountUser = user;
     const superAdmin = Boolean(user?.email_confirmed_at && user.app_metadata.prf_super_admin === true);
-    person = profile ? { ...profile, superAdmin } : superAdmin
+    person = profile ? { ...profile, superAdmin, name: profile.adminOnly ? adminDisplayName() : profile.name } : superAdmin
       ? { id: user.id, name: adminDisplayName(), superAdmin, adminOnly: true } : null;
     if (!person && user?.app_metadata.prf_agency_account === true) {
       const agency = await agencyContext();
@@ -2184,7 +2202,7 @@ app.addEventListener('submit', async event => {
       if (values.action !== 'reset') adminDirectory = null;
       if (values.action === 'save' && values.account_id === person.id) {
         const profile = await context();
-        person = profile ? { ...profile, superAdmin: true }
+        person = profile ? { ...profile, superAdmin: true, name: profile.adminOnly ? adminDisplayName() : profile.name }
           : { id: person.id, name: adminDisplayName(), superAdmin: true, adminOnly: true };
         resetApprovalCount();
         void refreshApprovalCount();
