@@ -44,7 +44,7 @@ const icon = key => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="c
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
 ));
-const logo = `<div class="brand"><img src="./assets/scpa-logo.png" alt="SCPA" width="106" height="42"><strong>Personnel Request</strong></div>`;
+const appTitle = `<div class="brand"><strong>Personnel Request</strong></div>`;
 const button = (name, label, style, glyph, attrs = '') =>
   `<button class="button ${style}" type="button" data-action="${name}" ${attrs}>${icon(glyph)}${label}</button>`;
 const backButton = (action, label) => button(action, label, 'secondary back', 'back');
@@ -201,7 +201,7 @@ function markBusy(value) {
 
 function renderLogin(message = '', inactive = false) {
   app.setAttribute('aria-busy', 'false');
-  app.innerHTML = `<div class="login"><div class="login-shell"><div class="login-masthead">${logo}</div><article aria-labelledby="sign-in-heading">
+  app.innerHTML = `<div class="login"><div class="login-shell"><div class="login-masthead">${appTitle}</div><article aria-labelledby="sign-in-heading">
     <h1 id="sign-in-heading">${inactive ? 'Staff access required' : 'Sign in'}</h1>
     ${inactive ? '<p class="muted">Ask your PRF administrator to activate your staff profile.</p>' : ''}
     <p id="login-error" class="login-feedback" role="alert" tabindex="-1" hidden></p>
@@ -231,7 +231,7 @@ function renderFrame(content) {
     ${name === 'inbox' ? 'aria-describedby="pending-approval-summary"' : ''}>${icon(glyph)}<span>${label}</span>
     ${name === 'inbox' ? '<span id="pending-approval-count" class="pending-count" aria-hidden="true" hidden></span>' : ''}
   </button>`;
-  app.innerHTML = `<div class="frame"><aside class="sidebar">${logo}
+  app.innerHTML = `<div class="frame"><aside class="sidebar">${appTitle}
     <nav class="nav" aria-label="Main navigation">${person.agency ? '' : nav('requests', 'My requests', 'list')}
       ${person.approver || person.superAdmin ? nav('inbox', 'Approval inbox', 'inbox') : ''}
       ${person.superAdmin || person.canManageOptions || canManageAgencyUsers() ? nav('admin', 'Users', 'users') : ''}
