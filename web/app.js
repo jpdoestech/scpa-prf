@@ -1037,6 +1037,17 @@ function requestChangeComparison(changes, className = 'timeline-changes') {
   </div>`).join('')}</dl>`;
 }
 
+const reviewActions = {
+  approve: ['Approve request', 'check'],
+  return: ['Return request', 'back'],
+  disapprove: ['Disapprove request', 'close'],
+  override: ['Approve with override', 'check'],
+};
+const timelineIcons = {
+  submitted: 'send', edited: 'edit', resubmitted: 'retry', returned: 'back', disapproved: 'close',
+  approved: 'check', auto_approved: 'check', approval_override: 'check', supervisor_review_skipped: 'open',
+};
+
 function detailView() {
   const { row: r, events } = detail;
   const f = r.form;
@@ -1054,22 +1065,24 @@ function detailView() {
   const mayEdit = canEditRequest(r, person.id);
   const latestEdit = events.findLast(event => event.action === 'edited' || event.action === 'resubmitted');
   const latestChanges = latestEdit ? correctionHistory(latestEdit) : [];
-  const reviewChanges = latestEdit && (decision || skipped) ? `<section class="panel request-panel" aria-labelledby="request-changes-heading">
-    <h2 id="request-changes-heading">${icon('edit')}Latest request changes</h2>
-    <div class="review-change-summary"><p class="muted small">${escape(latestEdit.actor_name)} / ${escape(dateTime(latestEdit.occurred_at))}</p>
+  const reviewChanges = latestEdit ? `<details class="review-change-summary" open>
+    <summary>${icon('edit')}Latest request changes${icon('next')}</summary>
+    <div><p class="muted small">${escape(latestEdit.actor_name)} · ${escape(approvalTime(latestEdit.occurred_at, true))}</p>
     ${latestChanges.length ? requestChangeComparison(latestChanges, 'timeline-changes review-changes')
       : `<p class="muted small">${latestEdit.changes ? 'No field values changed in the latest update.' : 'Before and after values were unavailable for this edit.'}</p>`}
-    </div></section>` : '';
+    </div></details>` : '';
   const approvalDates = fieldEntry(r.officer_approval_required ? 'Officer/Agent approved' : 'Officer/Agent step auto-approved', approvalTime(r.officer_at)) +
     fieldEntry('Supervisor approved', approvalTime(r.supervisor_at)) +
     fieldEntry(r.hrd_submission_auto_approved ? 'Automatically approved' : 'HRD approved', approvalTime(r.hrd_at));
-  renderFrame(`${backButton('back', screenOrigin === 'inbox' ? 'Back to approval inbox' : 'Back to requests')}
-    <div class="heading request-detail-heading"><div><p class="record-number">${escape(prfNumber(r))}</p><h1 tabindex="-1">${escape(f.position)}</h1>
+  renderFrame(`<div class="heading request-detail-toolbar">
+      ${backButton('back', screenOrigin === 'inbox' ? 'Back to approval inbox' : 'Back to requests')}
+      ${button('export', '<span class="detail-export-label">Print/Export PRF</span>', 'secondary detail-export', 'print', 'data-mutation aria-label="Print/Export PRF" title="Print/Export PRF"')}</div>
+    <div class="heading request-detail-heading"><div class="request-detail-summary"><p class="record-number">${escape(prfNumber(r))}</p><h1 tabindex="-1">${escape(f.position)}</h1>
       <div class="status-line">${badge(r.status)}${next ? `<span class="muted small">Next action by ${escape(next)}</span>` : ''}</div></div>
-      <div class="actions"><div class="print-choice"><select id="paper" aria-label="Paper size">
-        <option ${paper === 'A4' ? 'selected' : ''}>A4</option><option ${paper === 'Letter' ? 'selected' : ''}>Letter</option>
-      </select>${button('export', 'Print/Export PRF', 'secondary', 'print', 'data-mutation')}</div>
-      ${mayEdit ? button('revise', r.status === 'returned' ? 'Revise request' : 'Edit request', 'primary', 'edit') : ''}</div>
+      <div class="actions request-detail-actions">
+      ${decision || skipped ? button('review-section', 'Review request', 'primary', 'check') : ''}
+      ${mayEdit ? button('revise', r.status === 'returned' ? 'Revise request' : 'Edit request', 'primary', 'edit') : ''}
+      ${button('timeline-section', 'View timeline', 'secondary', 'clock')}</div>
     </div>
     <div class="detail-layout">
       <section class="panel request-panel" aria-labelledby="request-details-heading"><h2 id="request-details-heading">${icon('list')}Request details</h2>
@@ -1092,9 +1105,9 @@ function detailView() {
         </dl></div>${approvalDates ? `<div><h3>Approval dates</h3><dl class="details">${approvalDates}</dl></div>` : ''}
       </div></section>
       <div class="request-review-rail">
-      ${reviewChanges}
-      ${decision || skipped ? `<section class="panel request-panel" aria-labelledby="request-review-heading"><h2 id="request-review-heading">${icon('check')}Review request</h2>
+      ${decision || skipped ? `<section class="panel request-panel" aria-labelledby="request-review-heading"><h2 id="request-review-heading" tabindex="-1">${icon('check')}Review request</h2>
         <form id="decision-form" class="request-review-form">
+          ${reviewChanges}
           <label class="field">Decision<select name="decision" required>
             <option value="">Choose a decision</option>
             ${decision ? '<option value="approve">Approve</option><option value="return">Return for correction</option><option value="disapprove">Disapprove</option>' : ''}
@@ -1102,16 +1115,17 @@ function detailView() {
           </select></label>
           <label class="field">Comments<textarea name="note" aria-describedby="decision-help" maxlength="800" rows="2"></textarea></label>
           <small id="decision-help" class="muted" role="status" ${decision ? '' : 'hidden'}>${decision ? 'Enter a reason when returning or disapproving the request.' : ''}</small>
-          <div class="actions">${submitButton('Record decision', 'check')}</div>
+          <div class="actions">${submitButton('Continue', 'next')}</div>
         </form></section>` : ''}
-      <section class="panel request-panel" aria-labelledby="request-timeline-heading"><h2 id="request-timeline-heading">${icon('clock')}Request timeline</h2>
+      <section class="panel request-panel" aria-labelledby="request-timeline-heading"><h2 id="request-timeline-heading" tabindex="-1">${icon('clock')}Request timeline</h2>
       <div>${events.length ? `
       <ol class="timeline">${events.map(e => {
         const changes = correctionHistory(e);
-        return `<li class="timeline-${escape(e.action)}"><strong>${escape(eventTitle(e))}</strong>
-          <p class="timeline-meta">${escape(e.actor_name)} · <time datetime="${escape(e.occurred_at)}">${escape(dateTime(e.occurred_at))}</time></p>
+        return `<li class="timeline-${escape(e.action)}"><span class="timeline-icon">${icon(timelineIcons[e.action] ?? 'clock')}</span>
+          <div class="timeline-entry"><strong>${escape(eventTitle(e))}</strong>
+          <p class="timeline-meta"><span>${escape(e.actor_name)}</span><time datetime="${escape(e.occurred_at)}">${escape(approvalTime(e.occurred_at, true))}</time></p>
           ${e.note ? `<p class="timeline-note">${escape(e.note)}</p>` : ''}
-          ${changes.length ? requestChangeComparison(changes) : ''}</li>`;
+          ${changes.length ? requestChangeComparison(changes) : ''}</div></li>`;
       }).join('')}</ol>` : '<p class="muted small">No timeline events yet.</p>'}</div></section>
       </div>
     </div>${canAccessEmployees() ? '<div id="request-staffing" class="workforce-stack"></div>' : ''}`);
@@ -1614,8 +1628,6 @@ app.addEventListener('change', async e => {
     page = 0;
     clearTimeout(searchTimer);
     await refreshList();
-  } else if (target.id === 'paper') {
-    paper = target.value;
   } else if (target.form?.id === 'profile-photo') {
     target.form.querySelector('output').textContent = target.files[0]?.name ?? '';
   } else if (['service', 'assignment', 'requisition'].includes(target.name)) {
@@ -1629,6 +1641,10 @@ app.addEventListener('change', async e => {
     updateCoordinatorProfile(target.form);
   } else if (target.name === 'decision') {
     const note = target.form.elements.note;
+    const proceed = target.form.querySelector('[type="submit"]');
+    const [label, glyph] = reviewActions[target.value] ?? ['Continue', 'next'];
+    proceed.innerHTML = `${icon(glyph)}${label}`;
+    target.form.dataset.decision = target.value;
     const help = document.getElementById('decision-help');
     note.required = Boolean(target.value && target.value !== 'approve');
     help.textContent = target.value === 'override'
@@ -1721,6 +1737,11 @@ app.addEventListener('click', async e => {
   }
   if (action === 'workforce' || action === 'employee-history' || action.startsWith('workforce-')) {
     await handleWorkforceAction(target);
+  } else if (action === 'review-section' || action === 'timeline-section') {
+    const id = action === 'review-section' ? 'request-review-heading' : 'request-timeline-heading';
+    const heading = document.getElementById(id);
+    heading?.closest('section').scrollIntoView({ block: 'start' });
+    heading?.focus({ preventScroll: true });
   } else if (action === 'request-filters') {
     target.setAttribute('aria-expanded', String(target.getAttribute('aria-expanded') !== 'true'));
   } else if (action === 'density') {
