@@ -274,9 +274,9 @@ function syncScrollControls() {
   const scrollRange = document.documentElement.scrollHeight - window.innerHeight;
   scrollTopButton.hidden = window.scrollY < Math.min(320, Math.max(64, scrollRange / 2));
   const back = mobileNavigation.matches ? currentBackButton() : null;
-  const headerBottom = back && printPreview.hidden ? app.querySelector('.sidebar')?.getBoundingClientRect().bottom ?? 0 : 0;
-  floatingBackButton.hidden = !back || back.getBoundingClientRect().bottom > Math.max(0, headerBottom);
-  if (!floatingBackButton.hidden) {
+  floatingBackButton.hidden = !back;
+  if (back) {
+    floatingBackButton.disabled = back.disabled;
     const label = back.getAttribute('aria-label') ?? back.textContent.trim();
     if (floatingBackButton.getAttribute('aria-label') !== label) {
       floatingBackButton.setAttribute('aria-label', label);
@@ -1140,14 +1140,14 @@ function detailView() {
     fieldEntry('Supervisor approved', approvalTime(r.supervisor_at)) +
     fieldEntry(r.hrd_submission_auto_approved ? 'Automatically approved' : 'HRD approved', approvalTime(r.hrd_at));
   renderFrame(`<div class="heading request-detail-toolbar">
-      ${backButton('back', screenOrigin === 'inbox' ? 'Back to approval inbox' : 'Back to requests')}
-      ${button('export', '<span class="detail-export-label">Print/Export PRF</span>', 'secondary detail-export', 'print', 'data-mutation aria-label="Print/Export PRF" title="Print/Export PRF"')}</div>
+      ${backButton('back', screenOrigin === 'inbox' ? 'Back to approval inbox' : 'Back to requests')}</div>
     <div class="heading request-detail-heading"><div class="request-detail-summary"><p class="record-number">${escape(prfNumber(r))}</p><h1 tabindex="-1">${escape(f.position)}</h1>
       <div class="status-line">${badge(r.status)}${next ? `<span class="muted small">Next action by ${escape(next)}</span>` : ''}</div></div>
       <div class="actions request-detail-actions">
       ${decision || skipped ? button('review-section', 'Review request', 'primary', 'check') : ''}
       ${mayEdit ? button('revise', r.status === 'returned' ? 'Revise request' : 'Edit request', 'primary', 'edit') : ''}
-      ${button('timeline-section', 'View timeline', 'secondary', 'clock')}</div>
+      ${button('timeline-section', 'View timeline', 'secondary', 'clock')}
+      ${button('export', '<span class="detail-export-label">Print/Export PRF</span>', 'secondary detail-export', 'print', 'data-mutation aria-label="Print/Export PRF" title="Print/Export PRF"')}</div>
     </div>
     <div class="detail-layout">
       <section class="panel request-panel" aria-labelledby="request-details-heading"><h2 id="request-details-heading">${icon('list')}Request details</h2>
@@ -2130,6 +2130,7 @@ async function updatePrintLayout(event) {
   const size = printPaperSize.value;
   if (!preview?.templates.includes(template) || (template === preview.template && size === preview.paper)) return;
   printTemplateSelect.disabled = printPaperSize.disabled = printButton.disabled = closePrintButton.disabled = true;
+  syncScrollControls();
   printDownload.disabled = copyImageButton.disabled = true;
   popupNotice();
   try {
@@ -2146,6 +2147,7 @@ async function updatePrintLayout(event) {
   } finally {
     printPaperSize.disabled = printButton.disabled = closePrintButton.disabled = false;
     printTemplateSelect.disabled = preview.templates.length < 2;
+    syncScrollControls();
     event.target.focus({ preventScroll: true });
   }
 }
@@ -2233,6 +2235,7 @@ printPreview.addEventListener('click', async event => {
     document.getElementById('print-paper')?.remove();
     printReturn.button.focus({ preventScroll: true });
     window.scrollTo(0, printReturn.scroll);
+    syncScrollControls();
     if (printReturn.url) URL.revokeObjectURL(printReturn.url);
     printDownload.disabled = true;
     printDownloadFormat.disabled = false;

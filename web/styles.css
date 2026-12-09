@@ -641,14 +641,12 @@ textarea{resize:vertical}
   .button.signout,.button.inbox-options{width:44px;padding:0}
   .button:is(.signout,.inbox-options) .icon{width:21px;height:21px}
   .button.primary{border-radius:14px}
-  .heading .button.back,.page>.button.back{width:44px;min-width:44px;padding:0;border-radius:50%;background:var(--white);box-shadow:0 2px 7px #102d2810}
-  .heading .button.back:hover,.page>.button.back:hover{background:var(--accent-hover)}
-  .button.back .icon{width:21px;height:21px}
-  :is(.heading,.page)>.button.back .back-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .button.back,.request-detail-toolbar{display:none}
+  .print-heading{justify-content:center}
+  #print-preview{padding-bottom:calc(4.25rem + env(safe-area-inset-bottom))}
   .request-panel,.workforce-record-panel,.employee-directory,.option-directory{border-color:transparent}
   .frame:has(.request-detail-toolbar) .nav{display:none}
   html:has(.request-detail-toolbar){scroll-padding-top:4rem;scroll-padding-bottom:1rem}
-  .request-detail-toolbar{margin-bottom:.65rem}
   .button.detail-export{width:44px;padding:0;border-radius:50%;background:var(--white);box-shadow:0 2px 7px #102d2810}
   .button.detail-export .icon{width:20px;height:20px}
   .detail-export-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -656,7 +654,8 @@ textarea{resize:vertical}
   .request-detail-summary{padding:.8rem .9rem .9rem;border-radius:var(--panel-radius);background:var(--feature);color:var(--white)}
   .request-detail-summary .record-number{margin:0 0 .2rem;color:#d5e5db}
   .request-detail-summary .status-line .muted{color:#dce9e0}
-  .request-detail-actions .button{flex:1;min-width:0}
+  .request-detail-actions{gap:.45rem}
+  .request-detail-actions .button:not(.detail-export){flex:1;min-width:0;padding-inline:.45rem;text-align:center;white-space:normal}
   .request-detail-actions .secondary{background:var(--white)}
   .request-detail-actions .secondary:hover{background:var(--accent-hover)}
   .request-review-rail .request-panel>h2{border-bottom:0;padding-bottom:.32rem}
@@ -683,9 +682,7 @@ textarea{resize:vertical}
 @media(max-width:819px){
   .frame:has(.option-heading) .nav{display:none}
   .frame:has(.account-editor) .nav{display:none}
-  .account-editor-heading:has(+ .admin-panels .account-editor){display:grid;grid-template-columns:44px minmax(0,1fr) 44px;text-align:center}
-  .account-editor-heading:has(+ .admin-panels .account-editor)>.back{grid-column:1;grid-row:1}
-  .account-editor-heading:has(+ .admin-panels .account-editor)>div{grid-column:2;grid-row:1}
+  .account-editor-heading:has(+ .admin-panels .account-editor){display:block;text-align:center}
   .account-editor-heading h1{font-size:clamp(1.48rem,6.7vw,1.65rem)}
   .account-editor-heading .request-editor-context{justify-content:center}
   .account-editor .account-form{gap:.53rem;padding-block:.58rem}
@@ -696,9 +693,7 @@ textarea{resize:vertical}
   .option-dialog.account-picker-dialog{inset:auto .55rem max(.55rem,env(safe-area-inset-bottom));width:calc(100% - 1.1rem);background:var(--canvas)}
   .account-picker-dialog .option-dialog-footer{padding-bottom:max(.8rem,env(safe-area-inset-bottom));background:transparent}
   .account-picker-dialog .option-dialog-footer .button{flex:1}
-  .option-heading{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;text-align:center}
-  .option-heading .back{grid-column:1;grid-row:1}
-  .option-heading h1{grid-column:2;grid-row:1}
+  .option-heading{display:block;text-align:center}
   .option-directory{display:grid;gap:.65rem;border:0;background:transparent}
   .option-heading + .option-kinds .option-tab{min-height:44px;flex-direction:row}
   .option-edit-row,.option-rows,.option-directory>.empty{border:0;border-radius:var(--panel-radius);background:var(--white)}
@@ -779,9 +774,7 @@ textarea{resize:vertical}
   .inbox-table .data-action{align-self:end}
   .frame:has(.request-editor) .nav{display:none}
   .frame:has(.request-detail-toolbar,.option-heading,.account-editor,.request-editor) .page{padding-bottom:calc(4.25rem + env(safe-area-inset-bottom))}
-  .request-editor-heading{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;text-align:center}
-  .request-editor-heading>.back{grid-column:1;grid-row:1}
-  .request-editor-heading>div{grid-column:2;grid-row:1}
+  .request-editor-heading{display:block;text-align:center}
   .request-editor-context{justify-content:center}
   .request-editor .request-panel>h2{border-bottom:0;padding-bottom:.38rem}
   .request-editor .request-panel>div{padding-top:.42rem}
