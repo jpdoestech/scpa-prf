@@ -533,21 +533,26 @@ function renderUserRows() {
     ? 'No accounts match these filters.' : 'No accounts are available.'}</td></tr>`;
 }
 
-function assignmentChecklist(name, label, options, assigned, wide = '') {
+function assignmentChecklist(name, label, options, assigned, wide = '', sheet = false) {
   const glyph = { branches: 'building', branch_ids: 'building', supervisor_ids: 'users', hrd_ids: 'check', officer_ids: 'users' }[name];
-  return `<details name="profile-assignments" class="assignment-picker ${wide}">
-    <summary>${icon(glyph)}<strong>${escape(label)}</strong><span data-assignment-count>${options.filter(option => assigned.includes(option.id)).length} selected</span></summary>
-    <fieldset aria-label="${escape(label)}" class="assignment-checklist">
+  const count = `<span data-assignment-count>${options.filter(option => assigned.includes(option.id)).length} selected</span>`;
+  const choices = `<fieldset aria-label="${escape(label)}" class="assignment-checklist" ${sheet ? 'hidden' : ''}>
       ${options.length ? options.map(option => `<label class="branch-check">
         <input type="checkbox" name="${name}" value="${escape(option.id)}" ${assigned.includes(option.id) ? 'checked' : ''}>
         <span>${escape(option.name)}${option.active === false ? ' (inactive)' : ''}</span>
       </label>`).join('') : '<p class="muted small">No options available.</p>'}
-    </fieldset></details>`;
+    </fieldset>`;
+  if (sheet) return `<div class="account-assignment-picker ${wide}">
+    <button class="account-assignment-trigger" type="button" data-action="account-picker" aria-haspopup="dialog">
+      <span class="account-assignment-icon">${icon(glyph)}</span><strong>${escape(label)}</strong>${count}${icon('next')}
+    </button>${choices}</div>`;
+  return `<details name="profile-assignments" class="assignment-picker ${wide}">
+    <summary>${icon(glyph)}<strong>${escape(label)}</strong>${count}</summary>${choices}</details>`;
 }
 
-function branchCheckboxes(branches, assigned) {
+function branchCheckboxes(branches, assigned, sheet = false) {
   return assignmentChecklist('branch_ids', 'Assigned branches',
-    branches.filter(branch => branch.active !== false || assigned.includes(branch.id)), assigned, 'wide');
+    branches.filter(branch => branch.active !== false || assigned.includes(branch.id)), assigned, 'wide', sheet);
 }
 
 function renderEmployeeBranches(account, branches) {
@@ -576,7 +581,7 @@ function renderAccountForm(account, approvers, branches, branchField) {
     for (const id of previous) {
       if (!options.some(option => option.id === id)) options.push({ id, name: 'Previously assigned approver (unavailable)' });
     }
-    return assignmentChecklist(name, label, options, previous);
+    return assignmentChecklist(name, label, options, previous, '', true);
   };
   const password = label => field('account-password', label,
     '<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="72" required><small>Use at least 12 characters. Share the password privately.</small>', 'wide');
@@ -597,7 +602,7 @@ function renderAccountForm(account, approvers, branches, branchField) {
           ${creating ? password('Initial password') : ''}
         </div>
         <fieldset class="account-assignments"><legend>Assignments</legend><div class="account-assignment-fields">
-          ${branchCheckboxes(branches, assigned)}
+          ${branchCheckboxes(branches, assigned, true)}
           ${person.superAdmin ? `<label class="branch-check approval-override-control wide" data-approver-permission ${['supervisor', 'hrd'].includes(current.role) ? '' : 'hidden'}>
             <input type="checkbox" name="can_override_approval" ${current.can_override_approval ? 'checked' : ''}>
             <span><strong>Allow approval override</strong><small>Can skip the other approval step on assigned PRFs. A reason is required.</small></span>
@@ -612,7 +617,7 @@ function renderAccountForm(account, approvers, branches, branchField) {
             <p class="muted small wide">One assigned approver per stage can act within the request’s branch.</p>
           </div>
           <div class="account-assignment-fields" data-coordinator-profile ${current.role === 'coordinator' ? '' : 'hidden'}>
-            ${assignmentChecklist('officer_ids', 'Assigned Officer/Agent accounts', officers, officerIds, 'wide')}
+            ${assignmentChecklist('officer_ids', 'Assigned Officer/Agent accounts', officers, officerIds, 'wide', true)}
             <p class="muted small wide" data-no-officers hidden>No active Officer/Agent accounts share the selected branches.</p>
             ${field('officer-approval', 'Officer/Agent approval', `<select name="require_officer_approval">
               <option value="true">Require approval</option>
@@ -645,6 +650,28 @@ function updateCoordinatorProfile(form) {
   const hint = panel.querySelector('[data-no-officers]');
   hint.hidden = eligible.size > 0;
   hint.textContent = branchIds.size ? 'No active Officer/Agent accounts share the selected branches.' : 'Select a branch to see its Officer/Agent accounts.';
+}
+
+async function openAccountPicker(trigger) {
+  const source = trigger.parentElement.querySelector('.assignment-checklist');
+  const chosen = source.cloneNode(true);
+  const inputs = [...source.querySelectorAll('input')];
+  [...chosen.querySelectorAll('input')].forEach((input, i) => input.toggleAttribute('checked', inputs[i].checked));
+  chosen.querySelectorAll('[hidden]').forEach(row => row.remove());
+  const title = source.getAttribute('aria-label');
+  const empty = trigger.closest('[data-coordinator-profile]')?.querySelector('[data-no-officers]').textContent;
+  const content = chosen.querySelector('input') ? chosen.innerHTML : `<p class="muted small">${escape(empty || 'No options available.')}</p>`;
+  const result = await optionDialog(title, `<fieldset class="account-picker-options" aria-label="${escape(title)}">${content}</fieldset>
+    ${optionDialogFooter('apply', 'Done', 'check')}`, trigger,
+    { sheet: true, alert: false, save: form => [...new FormData(form).values()] });
+  if (!result) return;
+  const selected = new Set(result.value);
+  if (inputs.some(input => input.checked !== selected.has(input.value))) {
+    inputs.forEach(input => { input.checked = selected.has(input.value); });
+    updateAssignmentCount(source);
+    updateCoordinatorProfile(trigger.form);
+    adminDirty = true;
+  }
 }
 
 function renderBranchForm() {
@@ -1188,6 +1215,7 @@ function optionDialog(title, content, launcher, { sheet = false, compact = false
   dialog.setAttribute('aria-labelledby', dialogId + '-title');
   dialog.innerHTML = `<form method="dialog"><h2 id="${dialogId}-title">${escape(title)}</h2>${content}</form>`;
   const form = dialog.querySelector('form');
+  if (form.querySelector('.account-picker-options')) dialog.classList.add('account-picker-dialog');
   const cancel = dialog.querySelector('[data-action="dismiss-option-dialog"]');
   const editorFields = form.querySelector('.option-editor-fields');
   const formState = () => JSON.stringify([...new FormData(form)]);
@@ -1740,6 +1768,8 @@ app.addEventListener('click', async e => {
   }
   if (action === 'workforce' || action === 'employee-history' || action.startsWith('workforce-')) {
     await handleWorkforceAction(target);
+  } else if (action === 'account-picker') {
+    await openAccountPicker(target);
   } else if (action === 'review-section' || action === 'timeline-section') {
     const id = action === 'review-section' ? 'request-review-heading' : 'request-timeline-heading';
     const heading = document.getElementById(id);
