@@ -41,6 +41,8 @@ const paths = {
   more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
   pin: '<path d="M19 10c0 5-7 10-7 10S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/>',
   building: '<path d="M4 20h16M6 20V5h9v15m0-11h3v11M9 8h3m-3 4h3m-3 4h3"/>',
+  briefcase: '<rect x="4" y="7" width="16" height="13" rx="2"/><path d="M9 7V5h6v2M4 12a18 18 0 0 0 16 0m-8 1v2"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/>',
 };
 const icon = key => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[key]}</svg>`;
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => (
@@ -1174,14 +1176,14 @@ const optionActions = {
   rename: { label: 'Rename', icon: 'edit', message: 'The new name will appear in the dropdown. Existing requests keep their saved values.' },
   activate: { label: 'Activate', icon: 'check', message: 'The option will be available in the dropdown again.' },
   deactivate: { label: 'Deactivate', icon: 'archive', message: 'The option will be hidden from the dropdown. Existing requests keep their saved values.' },
-  delete: { label: 'Delete', icon: 'close', message: 'This permanently removes the option from the directory. Existing requests keep their saved values.' },
+  delete: { label: 'Delete', icon: 'trash', message: 'This permanently removes the option from the directory. Existing requests keep their saved values.' },
 };
 
 let optionDialogSequence = 0;
 
-function optionDialog(title, content, launcher, { sheet = false, compact = false, save, confirmation, validate, alert = Boolean(save) } = {}) {
+function optionDialog(title, content, launcher, { sheet = false, compact = false, directoryOption = false, save, confirmation, validate, alert = Boolean(save) } = {}) {
   const dialog = document.createElement('dialog');
-  dialog.className = `option-dialog${sheet ? ' option-action-sheet' : ''}${compact ? ' option-compact-dialog' : ''}`;
+  dialog.className = `option-dialog${sheet ? ' option-action-sheet' : ''}${compact ? ' option-compact-dialog' : ''}${directoryOption ? ' directory-option-dialog' : ''}`;
   const dialogId = 'option-dialog-' + ++optionDialogSequence;
   dialog.setAttribute('aria-labelledby', dialogId + '-title');
   dialog.innerHTML = `<form method="dialog"><h2 id="${dialogId}-title">${escape(title)}</h2>${content}</form>`;
@@ -1327,7 +1329,7 @@ function confirmOption(action, name, launcher, save, updatedName) {
   const { label, icon: glyph, message } = optionActions[action];
   const subject = updatedName === undefined ? `“${name}”` : `“${name}” to “${updatedName}”`;
   return optionDialog(`${label} this option?`, `<p id="option-dialog-description">
-    <strong>${escape(subject)}</strong> ${message}</p>${optionDialogFooter(action, label, glyph, action === 'delete')}`, launcher, { save, compact: true });
+    <strong>${escape(subject)}</strong> ${message}</p>${optionDialogFooter(action, label, glyph, action === 'delete')}`, launcher, { save, compact: true, directoryOption: true });
 }
 
 async function manageOption(target, option) {
@@ -1335,19 +1337,19 @@ async function manageOption(target, option) {
   let action = target.dataset.optionAction;
   if (!action) {
     const choices = ['rename', option.active ? 'deactivate' : 'activate', 'delete'];
-    const selected = await optionDialog(option.name, `<div class="option-sheet-actions">${choices.map(key => {
+    const selected = await optionDialog(option.name, `<div class="option-sheet-actions directory-option-actions">${choices.map(key => {
       const { label, icon: glyph } = optionActions[key];
-      return `<button class="button secondary ${key === 'delete' ? 'option-delete' : ''}" type="submit" value="${key}">${icon(glyph)}${label}</button>`;
-    }).join('')}</div><div class="actions option-dialog-footer">${button('dismiss-option-dialog', 'Cancel', 'secondary', 'close', 'autofocus')}</div>`, target, { sheet: true, compact: true });
+      return `<button class="button secondary ${key === 'delete' ? 'option-delete' : ''}" type="submit" value="${key}"><span class="option-action-icon">${icon(glyph)}</span>${label}${icon('next')}</button>`;
+    }).join('')}</div><div class="actions option-dialog-footer">${button('dismiss-option-dialog', 'Cancel', 'secondary', 'close', 'autofocus')}</div>`, target, { sheet: true, compact: true, directoryOption: true });
     if (!selected) return;
     action = selected.action;
   }
   let newName;
   do {
     if (action === 'rename') {
-      const input = await optionDialog('Rename option', `<div class="option-rename-fields">${field('rename-option-name', 'New name',
+      const input = await optionDialog(`Rename ${optionKinds[kind].toLowerCase()}`, `<div class="option-rename-fields">${field('rename-option-name', 'New name',
         `<input name="name" value="${escape(newName ?? option.name)}" maxlength="100" required autofocus pattern=".*\\S.*">`)}</div>
-        ${optionDialogFooter('continue', 'Continue', 'next', false, false)}`, target, { compact: true });
+        ${optionDialogFooter('continue', 'Continue', 'next', false, false)}`, target, { compact: true, directoryOption: true });
       if (!input) return;
       newName = input.value.trim();
     }
@@ -1371,7 +1373,7 @@ async function openRequestOptions(message = '', focusTab = false, focusEntry = '
   const label = optionKinds[optionKind];
   const back = backButton('close-options', optionOrigin?.mode === 'admin' ? 'Back to users'
     : optionOrigin?.mode === 'inbox' ? 'Back to approval inbox' : 'Back to requests');
-  const tabIcons = { branch: 'building', position: 'users', area: 'pin' };
+  const tabIcons = { branch: 'building', position: 'briefcase', area: 'pin' };
   const heading = `<div class="heading register-heading option-heading"><h1 tabindex="-1">Request options</h1>${back}</div>
     <div class="option-kinds" role="tablist" aria-label="Option categories">${Object.entries(optionKinds)
       .filter(([kind]) => kind !== 'branch' || person.superAdmin).map(([kind, title]) =>
@@ -1387,18 +1389,19 @@ async function openRequestOptions(message = '', focusTab = false, focusEntry = '
     renderFrame(`${heading}<section ${panelAttrs} class="panel option-directory">
       <form id="add-directory-option" class="option-edit-row">
         ${field('new-directory-option', `New ${label.toLowerCase()}`, '<input name="name" maxlength="100" required>')}
-        <button class="button primary" type="submit" data-mutation aria-label="Add ${label.toLowerCase()}">${icon('plus')}Add</button>
+        <button class="button primary" type="submit" data-mutation aria-label="Add ${label.toLowerCase()}" title="Add ${label.toLowerCase()}">${icon('plus')}<span class="option-add-label">Add</span></button>
       </form>
       ${options.length ? `<ul class="option-rows">${options.map(option => {
         const id = escape(option.id);
         const name = escape(option.name);
         return `<li class="option-entry" data-id="${id}" data-name="${name}" data-active="${option.active}">
-          <div class="option-entry-heading"><strong>${name}</strong><span class="badge ${option.active ? 'approved' : 'disapproved'}">${option.active ? 'Active' : 'Inactive'}</span></div>
-          ${button('edit-option', 'Actions', 'secondary option-mobile-actions', 'more', `aria-label="Actions for ${name}" aria-haspopup="dialog"`)}
+          <span class="option-entry-icon option-entry-${optionKind}">${icon(tabIcons[optionKind])}</span>
+          <div class="option-entry-heading"><strong>${name}</strong><span class="badge ${option.active ? 'approved' : 'option-inactive'}">${option.active ? 'Active' : 'Inactive'}</span></div>
+          ${button('edit-option', '', 'secondary option-mobile-actions', 'more', `aria-label="Actions for ${name}" title="Actions for ${name}" aria-haspopup="dialog"`)}
           <div class="actions option-desktop-actions">${button('edit-option', 'Rename', 'secondary', 'edit', 'data-option-action="rename" aria-haspopup="dialog"')}
           ${button('edit-option', option.active ? 'Deactivate' : 'Activate', 'secondary',
             option.active ? 'archive' : 'check', `data-option-action="${option.active ? 'deactivate' : 'activate'}" aria-haspopup="dialog"`)}
-          ${button('edit-option', 'Delete', 'secondary option-delete', 'close',
+          ${button('edit-option', 'Delete', 'secondary option-delete', 'trash',
             'data-option-action="delete" aria-haspopup="dialog"')}</div>
         </li>`;
       }).join('')}</ul>` : '<p class="empty">No options yet.</p>'}

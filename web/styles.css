@@ -399,6 +399,8 @@ textarea{resize:vertical}
 .option-tab[aria-selected=true]{color:var(--deep);background:var(--white);box-shadow:0 1px 3px #102d2819}
 .option-tab .icon{width:16px;height:16px}
 .option-tab[aria-selected=true] .icon{color:var(--green)}
+.option-heading + .option-kinds{border-radius:999px;padding:.25rem;background:#e9ede8}
+.option-heading + .option-kinds .option-tab{border-radius:999px}
 .assignment-picker{min-width:0;border:1px solid var(--control-border);border-radius:var(--control-radius);background:var(--control-bg)}
 .assignment-picker summary{display:flex;align-items:center;gap:.4rem;min-height:calc(var(--control-height) - 2px);padding:.36rem .52rem;cursor:pointer;list-style:none;font-size:.85rem;line-height:1.35}
 .assignment-picker summary>strong{min-width:0;overflow-wrap:break-word}
@@ -421,12 +423,16 @@ textarea{resize:vertical}
 .approval-override-control small{display:block;color:var(--muted)}
 .option-directory{max-width:58rem}
 .option-rows{list-style:none;margin:0;padding:0}
-.option-entry{display:flex;align-items:center;gap:.65rem;padding:.55rem .7rem}
-.option-entry+.option-entry{border-top:1px solid var(--line)}
-.option-entry:last-child{border-radius:0 0 13px 13px}
+.option-entry{position:relative;display:flex;align-items:center;gap:.55rem;padding:.5rem .72rem}
+.option-entry+.option-entry::before{content:"";position:absolute;inset:0 .72rem auto 3.25rem;border-top:1px solid var(--line);pointer-events:none}
+.option-entry-icon,.option-action-icon{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:var(--control-radius);background:var(--accent-soft);color:var(--green)}
+.option-entry-icon .icon,.option-action-icon .icon{width:18px;height:18px}
+.option-entry-position{background:#eaf2f8;color:#235478}
+.option-entry-area{background:#fff2da;color:#75490d}
 .option-entry-heading{display:flex;align-items:center;flex-wrap:wrap;gap:.22rem .55rem;flex:1;min-width:0;overflow-wrap:anywhere}
 .option-entry-heading strong{font-size:.92rem}
 .option-entry-heading .badge{font-size:.78rem}
+.badge.option-inactive{background:var(--surface-subtle);color:var(--muted)}
 .option-entry .button{gap:.35rem;padding-inline:.58rem}
 .option-entry .button .icon{width:16px;height:16px}
 .option-desktop-actions :is([data-option-action=activate],[data-option-action=deactivate]){min-width:7rem}
@@ -459,6 +465,20 @@ textarea{resize:vertical}
 .option-compact-dialog .option-dialog-footer{gap:.45rem}
 .option-confirm-delete{background:#922f30;color:white}
 .option-confirm-delete:hover{background:#762326}
+.directory-option-dialog{border-radius:18px}
+.directory-option-dialog .option-dialog-footer .button{border-radius:999px}
+.directory-option-dialog .option-dialog-description strong{color:var(--deep)}
+.directory-option-dialog.option-compact-dialog:not(.option-rename-dialog)>form>h2{border-bottom:0;padding-bottom:0}
+.directory-option-dialog.option-compact-dialog.option-rename-dialog h2{border-bottom:0;padding-bottom:0}
+.directory-option-dialog.option-rename-dialog .option-dialog-footer{border-top:0}
+.directory-option-actions{gap:0;border:1px solid var(--line);border-radius:var(--panel-radius);background:var(--white)}
+.directory-option-actions .button{min-height:48px;border:0;border-radius:0;padding:.38rem .65rem;gap:.52rem;background:transparent}
+.directory-option-actions .button:first-child{border-radius:var(--panel-radius) var(--panel-radius) 0 0}
+.directory-option-actions .button:last-child{border-radius:0 0 var(--panel-radius) var(--panel-radius)}
+.directory-option-actions .button+.button{border-top:1px solid var(--line)}
+.directory-option-actions .button>.icon:last-child{margin-inline-start:auto;color:var(--muted)}
+.directory-option-actions [value=deactivate] .option-action-icon{background:#fff2da;color:#75490d}
+.directory-option-actions [value=delete] .option-action-icon{background:#fbeeed;color:#922f30}
 @media(min-width:900px){
   .data-table{display:table}
   .data-table thead{display:table-header-group;position:static;width:auto;height:auto;clip-path:none}
@@ -622,6 +642,28 @@ textarea{resize:vertical}
 @media(max-width:460px){
   .option-tab{flex-direction:column;min-height:49px}
   .option-tab .icon{width:15px;height:15px}
+}
+@media(max-width:819px){
+  .frame:has(.option-heading) .nav{display:none}
+  .frame:has(.option-heading) .page{padding-bottom:max(1.7rem,env(safe-area-inset-bottom))}
+  .frame:has(.option-heading) .scroll-top{bottom:max(.85rem,env(safe-area-inset-bottom))}
+  .option-heading{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;text-align:center}
+  .option-heading .back{grid-column:1;grid-row:1}
+  .option-heading h1{grid-column:2;grid-row:1}
+  .option-directory{display:grid;gap:.65rem;border:0;background:transparent}
+  .option-heading + .option-kinds .option-tab{min-height:44px;flex-direction:row}
+  .option-edit-row,.option-rows,.option-directory>.empty{border:0;border-radius:var(--panel-radius);background:var(--white)}
+  .option-edit-row .button{width:44px;padding:0;border-radius:50%}
+  .option-add-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .option-entry .option-mobile-actions{width:44px;height:44px;padding:0;border-radius:50%}
+  .option-entry .option-mobile-actions .icon{width:20px;height:20px}
+  .option-entry-heading{display:grid;grid-template-columns:minmax(0,1fr) auto}
+  .directory-option-dialog.option-action-sheet{inset:auto .55rem max(.55rem,env(safe-area-inset-bottom));width:calc(100% - 1.1rem);padding-bottom:.8rem;border-radius:20px;background:var(--canvas)}
+  .directory-option-dialog.option-action-sheet .option-dialog-footer{background:transparent}
+  .directory-option-dialog .option-dialog-footer .button{flex:1}
+}
+@media(max-width:355px){
+  .option-heading + .option-kinds .option-tab{flex-direction:column}
 }
 @media(min-width:1050px){
   .register-inbox .request-toolbar{grid-template-columns:minmax(0,1fr) minmax(10rem,12rem) minmax(9rem,11rem) auto}
