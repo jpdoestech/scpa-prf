@@ -7,7 +7,7 @@ export const pageSize = 10;
 const demoPeople = {
   employee: { id: 'demo-employee', name: 'Mika Reyes', branch: 'Metro Manila', approver: true, role: 'employee' },
   coordinator: { id: 'demo-coordinator', name: 'Jemarie Balunos', branch: 'Metro Manila', approver: false, role: 'coordinator' },
-  supervisor: { id: 'demo-supervisor', name: 'Alex Garcia', branch: 'Metro Manila', approver: true, canOverrideApproval: true },
+  supervisor: { role: 'supervisor', id: 'demo-supervisor', name: 'Alex Garcia', branch: 'Metro Manila', approver: true, canOverrideApproval: true },
   hrd: { id: 'demo-hrd', name: 'Jamie Santos', branch: 'Main Office', approver: true, role: 'hrd', canOverrideApproval: true },
 };
 const demoNames = {
@@ -83,6 +83,16 @@ function unwrap(result) {
 }
 export async function context() {
   return config.demo ? demoPeople[demoRole] : unwrap(await supabase.rpc('prf_context'));
+}
+
+export async function approverRequestSettings() {
+  return unwrap(await supabase.rpc('prf_get_approver_request_settings'));
+}
+
+export async function saveApproverRequestSettings(allowSupervisor, allowHrd) {
+  return unwrap(await supabase.rpc('prf_save_approver_request_settings', {
+    allow_supervisor: allowSupervisor, allow_hrd: allowHrd,
+  }));
 }
 
 export async function printSettings() {
@@ -366,8 +376,7 @@ export async function submit({ id, form, version }) {
   let row = demoRows.find(r => r.id === id);
   const at = new Date().toISOString();
   const action = row ? (row.status === 'returned' ? 'resubmitted' : 'edited') : 'submitted';
-  const autoApprove = !row && demoRole === 'hrd';
-  if (!row && !['employee', 'coordinator', 'hrd'].includes(demoRole)) throw new Error('Switch to Officer/Agent, Coordinator, or HRD to submit a sample request.');
+  if (!row && !['employee', 'coordinator'].includes(demoRole)) throw new Error('Switch to Officer/Agent or Coordinator to submit a sample request.');
   if (row && (!canEditRequest(row, demoPeople[demoRole].id) || row.version !== version)) {
     throw new Error('This request has changed. Refresh it before submitting.');
   }
@@ -397,12 +406,6 @@ export async function submit({ id, form, version }) {
   Object.assign(row, { form: details, status: row.officer_id ? 'officer' : 'supervisor',
     version: row.version + 1, updated_at: at, officer_at: null, supervisor_at: null, hrd_at: null });
   row.events.push({ action, actor_name: demoPeople[demoRole].name, stage: 'requester', occurred_at: at, changes });
-  if (autoApprove) {
-    Object.assign(row, { requester_id: demoPeople.hrd.id, requester_name: demoPeople.hrd.name,
-      status: 'approved', number: nextDemoPrfNumber(at), supervisor_id: null, supervisor_name: null,
-      hrd_id: null, hrd_name: null, hrd_at: at, hrd_submission_auto_approved: true });
-    row.events.push({ action: 'auto_approved', actor_name: 'System', stage: 'hrd', occurred_at: at });
-  }
   saveDemo();
   return row;
 }

@@ -2,7 +2,7 @@ import {
   config, supabase, context, adminAccounts, dashboard, pendingApprovals, record, requestOptions,
   optionDirectory, editRequestOption, addRequestOption, submit, decide, listDrafts, readDraft, saveDraft, deleteDraft, submitDraft, setDemoRole, currentDemoRole,
   pageSize, saveOwnName, updateOwnPassword, loadOwnPhoto, saveOwnPhoto, employeeDirectory, saveEmployeeBranches,
-  printSettings, savePrintSettings, agencyContext, workforceView, workforceWrite, saveAgencyAccount, agencyUserDirectory,
+  printSettings, savePrintSettings, approverRequestSettings, saveApproverRequestSettings, agencyContext, workforceView, workforceWrite, saveAgencyAccount, agencyUserDirectory,
 } from './data.js';
 import { statuses, services, assignments, assignmentRemarkEntries, requisitions, canDecide, canEditRequest, skippedApproval, nextActor, eventTitle, correctionHistory, neededDateRange, dateTime, approvalTime, prfNumber } from './model.js';
 import { preparePrintImage, drawPrintImage, preparePrint, stampPrint } from './print.js';
@@ -319,12 +319,16 @@ function pagination() {
   </nav>`;
 }
 
+const canStartRequest = () => Boolean(person && !person.adminOnly && !person.agency
+  && (!['supervisor', 'hrd'].includes(person.role) || person.canCreateRequest === true));
+
 function listView() {
   const inbox = screen === 'inbox';
   renderFrame(`<div class="heading register-heading request-heading">
     <h1 tabindex="-1">${inbox ? 'Approval inbox' : 'My requests'}</h1>
     <div class="actions">${person.canManageOptions ? button('request-options', 'Request options', 'secondary', 'list') : ''}
-      ${inbox || person.adminOnly ? '' : button('drafts', 'Drafts', 'secondary', 'archive') + button('new', 'New request', 'primary', 'plus')}</div>
+      ${inbox || person.adminOnly ? '' : button('drafts', 'Drafts', 'secondary', 'archive')
+        + (canStartRequest() ? button('new', 'New request', 'primary', 'plus') : '')}</div>
     </div>
     ${person.adminOnly ? `<section class="panel panel-content profile-setup">
       <h2>Set up your staff profile</h2><p>${inbox
@@ -453,7 +457,7 @@ async function openDrafts(message = '') {
       <div class="draft-register"><p class="muted small">Only you can see your drafts. They expire 30 days after the last save.</p>
       ${rows.length ? `<ul class="draft-list">${rows.map(row => `<li><div><strong>${escape(row.position || 'Untitled request')}</strong>
         <p class="muted small">Saved ${escape(dateTime(row.updated_at))} · Expires ${escape(dateTime(row.expires_at))}</p></div>
-        <div class="actions">${button('resume-draft', 'Resume', 'secondary', 'edit', `data-id="${escape(row.id)}"`)}
+        <div class="actions">${canStartRequest() ? button('resume-draft', 'Resume', 'secondary', 'edit', `data-id="${escape(row.id)}"`) : ''}
         ${button('delete-draft', 'Delete', 'secondary', 'close', `data-id="${escape(row.id)}" data-version="${row.version}"`)}</div>
       </li>`).join('')}</ul>` : '<p class="empty">You have no saved drafts.</p>'}</div></section>`);
     popupNotice(message);
@@ -695,6 +699,7 @@ async function openAdmin(view = '', message = '', focusTab = false) {
         <div class="actions">${person.superAdmin ? `<details class="user-tools"><summary class="button secondary">${icon('more')}Tools</summary>
           <div class="user-tools-list">${hasBranchDirectory ? button('new-branch', 'Add branch', 'secondary', 'plus') : ''}
             ${requestOptionsAction}${button('workforce-permissions', 'Employee access', 'secondary', 'lock', 'aria-haspopup="dialog"')}
+            ${button('approver-request-settings', 'Request permissions', 'secondary', 'lock', 'aria-haspopup="dialog"')}
             ${button('print-settings', 'Print templates', 'secondary', 'print', 'aria-haspopup="dialog"')}
             ${button('manage-prf-records', 'Manage PRF records', 'secondary', 'archive')}</div></details>
 ` : requestOptionsAction}${canManageScpaUsers() ? button('new-user', 'New user', 'primary', 'plus') : ''}</div></div>
@@ -1764,6 +1769,30 @@ app.addEventListener('click', async e => {
     adminListPosition = window.scrollY;
     adminLauncher = 'manage-prf-records';
     await openPrfRecords();
+  } else if (action === 'approver-request-settings' && person?.superAdmin) {
+    try {
+      target.disabled = true;
+      const settings = await approverRequestSettings();
+      if (!target.isConnected) return;
+      target.disabled = false;
+      const saved = await optionDialog('Request permissions',
+        `<p id="option-dialog-description">Allow each approver role to create and submit their own PRFs.</p>
+        ${[['supervisor', 'Allow Supervisors to submit requests'], ['hrd', 'Allow HRD to submit requests']].map(([role, label]) =>
+          `<label class="branch-check setting-switch"><input type="checkbox" role="switch" name="${role}" ${settings[role + '_can_request'] ? 'checked' : ''}>${label}</label>`).join('')}
+        ${optionDialogFooter('save', 'Save settings', 'check')}`, target, {
+          alert: false,
+          confirmation: { title: 'Save request permissions?', message: 'These permissions apply to all accounts in the selected roles.', label: 'Save settings' },
+          save: form => saveApproverRequestSettings(form.elements.supervisor.checked, form.elements.hrd.checked),
+        });
+      if (saved) {
+        if (['supervisor', 'hrd'].includes(person.role)) person.canCreateRequest = (await context())?.canCreateRequest;
+        popupNotice('Request permissions saved.');
+      }
+    } catch (error) {
+      popupNotice(error.message, true);
+    } finally {
+      target.disabled = false;
+    }
   } else if (action === 'print-settings' && person?.superAdmin) {
     try {
       target.disabled = true;
@@ -1773,8 +1802,8 @@ app.addEventListener('click', async e => {
       const saved = await optionDialog('Print templates', `<p id="option-dialog-description">Enable one layout for everyone, or enable both so users can choose in Print/Export PRF.</p>
         <fieldset class="print-template-settings" aria-label="Available layouts">${Object.entries(printTemplateLabels).map(([template, label]) =>
           `<label class="branch-check"><input type="checkbox" name="template" value="${template}" ${enabled.includes(template) ? 'checked' : ''}>${label}</label>`).join('')}</fieldset>
-        <label class="branch-check print-option-switch"><input type="checkbox" role="switch" name="logo" ${showLogo ? 'checked' : ''}>Show logo</label>
-        <label class="branch-check print-option-switch"><input type="checkbox" role="switch" name="watermark" ${watermark ? 'checked' : ''}>Show status watermark</label>
+        <label class="branch-check setting-switch"><input type="checkbox" role="switch" name="logo" ${showLogo ? 'checked' : ''}>Show logo</label>
+        <label class="branch-check setting-switch"><input type="checkbox" role="switch" name="watermark" ${watermark ? 'checked' : ''}>Show status watermark</label>
         ${optionDialogFooter('save', 'Save settings', 'check')}`, target, { alert: false, confirmation: form => {
         if (!form.querySelector('input[name="template"]:checked')) throw new Error('Enable at least one print template.');
         return { title: 'Save print settings?', message: 'The selected layouts, logo, and watermark settings will apply to everyone.', label: 'Save settings' };
@@ -1819,7 +1848,7 @@ app.addEventListener('click', async e => {
     await refreshList();
   } else if (action === 'drafts' && person && !person.adminOnly) {
     await openDrafts();
-  } else if (action === 'resume-draft' && screen === 'drafts') {
+  } else if (action === 'resume-draft' && screen === 'drafts' && canStartRequest()) {
     const revision = routeRevision;
     try {
       const saved = await readDraft(id);
@@ -1836,7 +1865,7 @@ app.addEventListener('click', async e => {
       label: 'Delete draft', glyph: 'close', destructive: true,
     }, target, () => deleteDraft(id, Number(target.dataset.version)));
     if (removed) await openDrafts('Draft deleted.');
-  } else if (action === 'save-draft' && screen === 'new' && !edit) {
+  } else if (action === 'save-draft' && screen === 'new' && !edit && canStartRequest()) {
     const form = target.form;
     if (!await confirmTransaction({
       title: 'Save private draft?', message: 'Only you can see it. The draft expires 30 days after this save.',
@@ -1852,7 +1881,7 @@ app.addEventListener('click', async e => {
     } finally {
       markBusy(false);
     }
-  } else if (action === 'new' && !person?.adminOnly) {
+  } else if (action === 'new' && canStartRequest()) {
     requestListReturn = { mode: screen, page, filter, inboxStatus, search, scroll: window.scrollY };
     screenOrigin = 'requests';
     fromDrafts = false;
@@ -2212,6 +2241,7 @@ app.addEventListener('submit', async event => {
       else if (values.action === 'reset') await openAdmin(values.account_id, 'Password reset.');
       else await openAdmin(values.account_id, 'PRF profile saved.');
     } else if (form.id === 'request-form') {
+      if (!edit && !canStartRequest()) return;
       const editingPending = edit && edit.status !== 'returned';
       const autoApprove = !edit && person.role === 'hrd';
       const label = editingPending ? 'Save request changes' : edit ? 'Resubmit request' : autoApprove ? 'Submit and approve' : 'Submit request';
