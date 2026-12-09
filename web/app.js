@@ -232,7 +232,7 @@ function renderFrame(content) {
     ${name === 'inbox' ? '<span id="pending-approval-count" class="pending-count" aria-hidden="true" hidden></span>' : ''}
   </button>`;
   app.innerHTML = `<div class="frame"><aside class="sidebar">${appTitle}
-    <nav class="nav" aria-label="Main navigation">${person.agency ? '' : nav('requests', 'My requests', 'list')}
+    <nav class="nav" aria-label="Main navigation">${showMyRequests() ? nav('requests', 'My requests', 'list') : ''}
       ${person.approver || person.superAdmin ? nav('inbox', 'Approval inbox', 'inbox') : ''}
       ${person.superAdmin || person.canManageOptions || canManageAgencyUsers() ? nav('admin', 'Users', 'users') : ''}
       ${canAccessEmployees() ? nav('workforce', 'Employees', 'users') : ''}</nav>
@@ -319,8 +319,10 @@ function pagination() {
   </nav>`;
 }
 
-const canStartRequest = () => Boolean(person && !person.adminOnly && !person.agency
+const showMyRequests = () => Boolean(person && !person.agency
   && (!['supervisor', 'hrd'].includes(person.role) || person.canCreateRequest === true));
+const canStartRequest = () => showMyRequests() && !person.adminOnly;
+const allowedRequestList = mode => mode === 'requests' && !showMyRequests() ? 'inbox' : mode;
 
 function listView() {
   const inbox = screen === 'inbox';
@@ -416,6 +418,7 @@ async function refreshList() {
 }
 
 async function goList(mode = 'requests', restore = false) {
+  mode = allowedRequestList(mode);
   const revision = ++routeRevision;
   ++listRevision;
   clearTimeout(searchTimer);
@@ -442,6 +445,7 @@ async function goList(mode = 'requests', restore = false) {
 }
 
 async function openDrafts(message = '') {
+  if (!showMyRequests()) return goList('inbox');
   const revision = ++routeRevision;
   clearTimeout(searchTimer);
   screen = 'drafts';
@@ -913,7 +917,7 @@ function formView(options) {
   const submitLabel = editingPending ? 'Save changes' : autoApprove ? 'Submit and approve'
     : (edit ? 'Resubmit' : 'Submit') + (delegate || edit?.officer_id || person.role === 'supervisor' ? ' request' : ' to supervisor');
   renderFrame(`<div class="heading register-heading request-editor-heading"><div><h1 tabindex="-1">${heading}</h1>
-      <div class="request-editor-context">${edit ? badge(edit.status) : ''}<p>${escape(person.name)}</p></div></div>${backButton('back', fromDrafts ? 'Back to drafts' : 'Back to requests')}</div>
+      <div class="request-editor-context">${edit ? badge(edit.status) : ''}<p>${escape(person.name)}</p></div></div>${backButton('back', fromDrafts ? 'Back to drafts' : screenOrigin === 'inbox' ? 'Back to approval inbox' : 'Back to requests')}</div>
     <form id="request-form" class="sheet request-editor">
       ${editingPending && edit.officer_approval_required && edit.officer_at
         ? '<p class="muted small">Saving changes requires another Officer/Agent review.</p>' : ''}
@@ -1099,6 +1103,7 @@ function detailView() {
 
 let screenOrigin = 'requests';
 async function openRecord(id, origin = screenOrigin, message = '') {
+  origin = allowedRequestList(origin);
   const token = ++routeRevision;
   clearTimeout(searchTimer);
   screen = 'detail';
@@ -1131,7 +1136,7 @@ async function startRequest(row = null, savedDraft = null) {
   draft = savedDraft;
   requestDirty = false;
   pendingId = row?.id ?? draft?.id ?? crypto.randomUUID();
-  await loadRequestOptions(backButton('back', fromDrafts ? 'Back to drafts' : 'Back to requests'), 'retry-request', formView);
+  await loadRequestOptions(backButton('back', fromDrafts ? 'Back to drafts' : screenOrigin === 'inbox' ? 'Back to approval inbox' : 'Back to requests'), 'retry-request', formView);
 }
 
 const optionActions = {
