@@ -243,31 +243,46 @@ function renderFrame(content) {
       ${canAccessEmployees() ? nav('workforce', 'Employees', 'users') : ''}</nav>
     ${person.approver || person.superAdmin ? '<span id="pending-approval-summary" class="sr-only" role="status"></span>' : ''}
     <header class="page-top"><div class="account">
-      ${config.demo ? `<span class="demo-tag">Demo</span><select id="demo-role" aria-label="Demo role">
+      ${config.demo ? `<select id="demo-role" aria-label="Demo role">
         ${Object.entries({ employee: 'Officer/Agent', coordinator: 'Coordinator', supervisor: 'Supervisor', hrd: 'HRD' })
           .map(([key, label]) => `<option value="${key}" ${key === currentDemoRole() ? 'selected' : ''}>${label}</option>`).join('')}
-      </select>` : `<details class="account-menu">
+      </select>${button('settings', '', 'secondary demo-settings', 'sliders', 'aria-label="Settings" title="Settings" aria-haspopup="dialog"')}` : `<details class="account-menu">
         <summary class="button secondary profile-button" aria-label="Account menu">
         <span class="avatar account-avatar" data-own-avatar aria-hidden="true">${avatarImage()}</span>
         <span class="account-name" data-own-name>${escape(person.name)}</span>${icon('next')}</summary>
         <div class="account-menu-panel">
           <p class="account-full-name" data-own-name>${escape(person.name)}</p>
           ${button('profile', 'My account', 'secondary', 'person', screen === 'profile' ? 'aria-current="page"' : '')}
+          ${button('settings', 'Settings', 'secondary', 'sliders', 'aria-haspopup="dialog"')}
         </div>
       </details>
         ${button('signout', '', 'secondary signout', 'exit', 'aria-label="Sign out" title="Sign out"')}`}
     </div></header>
   </aside><div class="page" data-density="${compact ? 'compact' : 'comfortable'}">
     ${content}
-  </div>${button('scroll-top', '', 'scroll-top', 'up', 'aria-label="Back to top" title="Back to top" hidden')}</div>`;
-  syncScrollTop();
+  </div></div>`;
+  syncScrollControls();
   renderApprovalCount();
   enhanceSelects(app);
 }
 
-function syncScrollTop() {
-  const control = app.querySelector('.scroll-top');
-  if (control) control.hidden = window.scrollY < 320;
+function currentBackButton() {
+  return (printPreview.hidden ? app : printPreview).querySelector('button.back');
+}
+
+function syncScrollControls() {
+  const scrollRange = document.documentElement.scrollHeight - window.innerHeight;
+  scrollTopButton.hidden = window.scrollY < Math.min(320, Math.max(64, scrollRange / 2));
+  const back = mobileNavigation.matches ? currentBackButton() : null;
+  const headerBottom = back && printPreview.hidden ? app.querySelector('.sidebar')?.getBoundingClientRect().bottom ?? 0 : 0;
+  floatingBackButton.hidden = !back || back.getBoundingClientRect().bottom > Math.max(0, headerBottom);
+  if (!floatingBackButton.hidden) {
+    const label = back.getAttribute('aria-label') ?? back.textContent.trim();
+    if (floatingBackButton.getAttribute('aria-label') !== label) {
+      floatingBackButton.setAttribute('aria-label', label);
+      floatingBackButton.title = label;
+    }
+  }
 }
 
 function openProfile() {
@@ -318,12 +333,28 @@ function openProfile() {
 const groups = ['Total requests', 'In review', 'Approved', 'Returned / disapproved'];
 const statusOptions = Object.fromEntries(Object.entries(statuses).map(([value, label]) => [value, label.replace(/ review$/, '')]));
 function densityControl() {
-  return `<fieldset class="density-switch" aria-label="List density">
+  return `<fieldset class="density-switch" aria-labelledby="list-density-heading">
     ${Object.entries({ compact: 'Compact', comfortable: 'Comfortable' }).map(([value, label]) => `<label class="density-option">
       <input type="radio" name="list-density" value="${value}" ${compact === (value === 'compact') ? 'checked' : ''}>
       <span>${icon('check')}${label}</span></label>`).join('')}
   </fieldset>`;
 }
+
+async function openSettings(trigger) {
+  const menu = trigger.closest('.account-menu');
+  const launcher = menu?.querySelector('summary') ?? trigger;
+  if (menu) menu.open = false;
+  const result = await optionDialog('Settings', `<div class="profile-settings">
+    <p id="option-dialog-description">Choose how closely list rows are spaced in this browser.</p>
+    <h3 id="list-density-heading">List density</h3>${densityControl()}</div>
+    ${optionDialogFooter('apply', 'Apply', 'check')}`, launcher,
+    { compact: true, alert: false, save: form => new FormData(form).get('list-density') });
+  if (!result) return;
+  compact = result.value === 'compact';
+  app.querySelector('.page').dataset.density = result.value;
+  saveViewPreference('prf-table-density', result.value);
+}
+
 function pagination() {
   return `<nav class="pagination" aria-label="Request pagination" hidden>
     <label class="page-size"><span>Rows<span class="page-label-extra"> per page</span></span> <select id="rows-per-page">${pageSizes.map(size =>
@@ -369,7 +400,7 @@ function listView() {
           `<option value="${value}" ${value === inboxStatus ? 'selected' : ''}>${label}</option>`).join('')}
       </select>` : `<select id="filter" aria-label="Filter by status">${Object.entries({ '': 'All statuses', active: 'In review', ...statusOptions }).map(([v, l]) =>
         `<option value="${v}" ${v === filter ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
-      </div>${densityControl()}
+      </div>
       </header>
       <div id="request-list"><p class="empty" role="status">Loading requests…</p></div>
       ${pagination()}
@@ -765,7 +796,7 @@ async function openAdmin(view = '', message = '', focusTab = false) {
               <option value="">All roles</option>${['Super admin', ...Object.values(roleLabels), 'Unassigned'].map(role =>
                 `<option${adminRole === role ? ' selected' : ''}>${escape(role)}</option>`).join('')}
             </select>` : ''}
-            ${densityControl()}<p id="user-count" class="user-count" role="status"></p></header>
+            <p id="user-count" class="user-count" role="status"></p></header>
           <table class="data-table user-table ${canManageScpaUsers() ? '' : 'scoped-user-table'}" role="table" aria-label="Accounts">
             <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Account</th>${canManageScpaUsers() ? '<th scope="col" role="columnheader">Role</th>' : ''}
               <th scope="col" role="columnheader">Branches</th>${canManageScpaUsers() ? '<th scope="col" role="columnheader">PRF access</th>' : ''}
@@ -1466,7 +1497,7 @@ async function loadRequestOptions(back, retry, render) {
   }
 }
 
-const workforce = workforceControls({ escape, icon, button, submitButton, field, assignmentChecklist, optionDialog, optionDialogFooter, write: workforceWrite, saveAgencyAccount });
+const workforce = workforceControls({ escape, icon, button, backButton, submitButton, field, assignmentChecklist, optionDialog, optionDialogFooter, write: workforceWrite, saveAgencyAccount });
 
 async function loadRequestStaffing(id, revision = routeRevision) {
   if (!canAccessEmployees()) return;
@@ -1529,7 +1560,7 @@ async function openAgencyUsers({ focusTab = false, savedId, message = '' } = {})
     const directory = await agencyUserDirectory();
     if (revision !== routeRevision) return;
     agencyAccountsDirectory = directory;
-    panel.innerHTML = workforce.accounts(directory, densityControl());
+    panel.innerHTML = workforce.accounts(directory);
     if (savedId !== undefined) [...panel.querySelectorAll('[data-action="workforce-account"]')]
       .find(item => item.dataset.id === savedId)?.focus({ preventScroll: true });
     popupNotice(message);
@@ -1655,10 +1686,6 @@ app.addEventListener('change', async e => {
     page = 0;
     clearTimeout(searchTimer);
     await refreshList();
-  } else if (target.name === 'list-density') {
-    compact = target.value === 'compact';
-    app.querySelector('.page').dataset.density = target.value;
-    saveViewPreference('prf-table-density', target.value);
   } else if (target.id === 'user-role-filter') {
     adminRole = target.value;
     renderUserRows();
@@ -1754,13 +1781,14 @@ app.addEventListener('click', async e => {
     ?? (window.getSelection()?.isCollapsed ? e.target.closest('.request-row')?.querySelector('[data-action="record"]') : null);
   if (!target || busy) return;
   const { action, id } = target.dataset;
+  const launcher = document.activeElement === floatingBackButton ? floatingBackButton : target;
   const review = screen === 'detail' ? document.getElementById('decision-form') : null;
   const hasReviewChanges = review && (review.elements.decision.value || review.elements.note.value);
   const hasRequestChanges = (screen === 'new' && requestDirty) || hasReviewChanges;
   if (hasRequestChanges && ['back', 'requests', 'inbox', 'admin', 'profile', 'revise', 'workforce', 'drafts'].includes(action)) {
     const title = hasReviewChanges ? 'Discard review changes?' : 'Discard request changes?';
     const discard = await optionDialog(title, `<p id="option-dialog-description">Your unsaved changes will be lost.</p>
-      ${optionDialogFooter('discard', 'Discard changes', 'close', true)}`, target, { alert: true });
+      ${optionDialogFooter('discard', 'Discard changes', 'close', true)}`, launcher, { alert: true });
     if (!discard) return;
   }
   const leavingProfile = screen === 'profile' && ['close-profile', 'requests', 'inbox', 'admin', 'signout', 'workforce'].includes(action);
@@ -1771,7 +1799,7 @@ app.addEventListener('click', async e => {
   );
   if (action !== 'signout' && (profileChanged || (adminDirty && ['admin', 'requests', 'inbox', 'profile', 'workforce'].includes(action)))) {
     const discard = await optionDialog('Discard account changes?', `<p id="option-dialog-description">Your unsaved changes will be lost.</p>
-      ${optionDialogFooter('discard', 'Discard changes', 'close', true)}`, target, { alert: true });
+      ${optionDialogFooter('discard', 'Discard changes', 'close', true)}`, launcher, { alert: true });
     if (!discard) return;
     adminDirty = false;
   }
@@ -1786,13 +1814,8 @@ app.addEventListener('click', async e => {
     heading?.focus({ preventScroll: true });
   } else if (action === 'request-filters') {
     target.setAttribute('aria-expanded', String(target.getAttribute('aria-expanded') !== 'true'));
-  } else if (action === 'scroll-top') {
-    const heading = app.querySelector('.page h1');
-    if (heading) {
-      heading.tabIndex = -1;
-      heading.focus({ preventScroll: true });
-    }
-    window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  } else if (action === 'settings') {
+    await openSettings(target);
   } else if (action === 'profile' && accountUser) {
     if (screen === 'profile') {
       const menu = target.closest('.account-menu');
@@ -2054,6 +2077,7 @@ app.addEventListener('click', async e => {
       app.hidden = true;
       printPreview.hidden = false;
       window.scrollTo(0, 0);
+      syncScrollControls();
       printPreview.querySelector('h1').focus({ preventScroll: true });
       loadPrintImages(preview);
     } catch (err) {
@@ -2112,7 +2136,6 @@ async function updatePrintLayout(event) {
     preview.prepared = await preparePrint(preview.row, size, preview.events, template, preview.watermark, preview.showLogo);
     preview.template = template;
     preview.paper = paper = size;
-    document.getElementById('paper').value = size;
     loadPrintImages(preview);
   } catch (error) {
     printTemplateSelect.value = preview.template;
@@ -2376,8 +2399,26 @@ app.addEventListener('submit', async event => {
   }
 });
 
+document.body.insertAdjacentHTML('beforeend', button('scroll-top', 'Top', 'scroll-top', 'up', 'aria-label="Back to top" title="Back to top" hidden'));
+document.body.insertAdjacentHTML('beforeend', button('floating-back', 'Back', 'floating-back', 'back', 'aria-label="Back" hidden'));
+const scrollTopButton = document.querySelector('.scroll-top');
+const floatingBackButton = document.querySelector('.floating-back');
+const mobileNavigation = window.matchMedia('(max-width: 819px)');
+floatingBackButton.addEventListener('click', () => {
+  floatingBackButton.focus({ preventScroll: true });
+  currentBackButton()?.click();
+});
+scrollTopButton.addEventListener('click', () => {
+  const heading = (printPreview.hidden ? app : printPreview).querySelector('h1');
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
+  window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+});
 document.addEventListener('visibilitychange', () => { void refreshApprovalCount(); });
-window.addEventListener('scroll', syncScrollTop, { passive: true });
+window.addEventListener('scroll', syncScrollControls, { passive: true });
+window.addEventListener('resize', syncScrollControls);
 window.addEventListener('focus', () => { void refreshApprovalCount(); });
 setInterval(refreshApprovalCount, 45_000);
 start();

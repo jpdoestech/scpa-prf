@@ -52,7 +52,7 @@ function importRows(text) {
   return rows.map(row => Object.fromEntries(header.map((key, i) => [key, row[i]])));
 }
 
-export function workforceControls({ escape, icon, button, submitButton, field, assignmentChecklist, optionDialog, optionDialogFooter, write, saveAgencyAccount }) {
+export function workforceControls({ escape, icon, button, backButton, submitButton, field, assignmentChecklist, optionDialog, optionDialogFooter, write, saveAgencyAccount }) {
   const entry = (label, value) => value ? `<div><dt>${label}</dt><dd>${escape(value)}</dd></div>` : '';
   const attrs = id => `data-id="${escape(id)}"`;
   const action = (name, label, image, id = '') => button(name, label, 'secondary', image, attrs(id));
@@ -134,11 +134,10 @@ export function workforceControls({ escape, icon, button, submitButton, field, a
       </section>` : ''}`;
   }
 
-  function accounts(data, density) {
+  function accounts(data) {
     const branchNames = new Map(branches(data));
     return `<section class="panel request-panel agency-user-list" aria-label="Agency user accounts"><div class="heading"><h2>Agency users</h2>
       ${action('workforce-account','Add agency account','plus')}</div>
-      <div class="agency-user-toolbar">${density}</div>
       ${list(data.accounts.map(account => `<li><div><strong>${escape(account.name)}</strong><p class="muted small">${escape(account.email)} · ${roles[account.role]} · ${account.active ? 'Active' : 'Inactive'}</p>
       <p class="muted small">${escape(account.branches.map(id => branchNames.get(id) ?? id).join(', '))}</p>
       </div>${action('workforce-account','Manage','edit',account.id)}</li>`),'No agency accounts in scope.')}</section>`;
@@ -148,7 +147,7 @@ export function workforceControls({ escape, icon, button, submitButton, field, a
     const request = data.request;
     const filled = new Set(data.deployments.filter(d => d.kind !== 'relief' && (!d.ends_on || d.ends_on >= currentDay())).map(d => d.slot)).size;
     const headcount = Number(request.headcount);
-    const heading = `${action('workforce','Back to Employees','back')}${title(escape(request.position))}
+    const heading = `${backButton('workforce','Back to Employees')}${title(escape(request.position))}
       <p class="muted">${[request.number,request.branch,statuses[request.status]].filter(Boolean).map(escape).join(' · ')}</p>`;
     return `${inDetails ? '' : heading}<section class="panel workforce-record-panel" aria-label="Staffing"><div class="workforce-panel-header"><h2>${icon('users')}Staffing</h2>
       ${data.can_deploy ? button('workforce-deploy','Deploy employee','primary','plus') : ''}</div>
