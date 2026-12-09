@@ -314,7 +314,7 @@ function openProfile() {
   app.querySelector('h1').focus({ preventScroll: true });
 }
 
-const groups = ['Total', 'In review', 'Approved', 'Returned / disapproved'];
+const groups = ['Total requests', 'In review', 'Approved', 'Returned / disapproved'];
 const statusOptions = Object.fromEntries(Object.entries(statuses).map(([value, label]) => [value, label.replace(/ review$/, '')]));
 const densityButton = () => button('density', 'Compact', 'secondary density', 'compact', `aria-pressed="${compact}"`);
 function pagination() {
@@ -351,7 +351,9 @@ function listView() {
       `<div class="stat"><dt>${label}</dt><dd id="count-${i}">–</dd></div>`).join('')}</dl>`}
     <section class="panel register ${inbox ? 'register-inbox' : ''}" aria-label="${inbox ? 'Assigned requests' : 'Request history'}">
       <header class="panel-header request-toolbar">
-      <label class="search">${icon('search')}<input id="search" type="search" maxlength="80" aria-label="Search requests" placeholder="${inbox ? 'Search requests' : 'Search'}" value="${escape(search)}"></label>
+      <label class="search">${icon('search')}<input id="search" type="search" maxlength="80" aria-label="Search requests" placeholder="Search requests" value="${escape(search)}"></label>
+      ${button('request-filters', 'Filters', 'secondary filter-toggle', 'sliders', 'aria-controls="request-filters" aria-expanded="false"')}
+      <div id="request-filters" class="request-filters">
       ${inbox ? `<select id="filter" aria-label="Approval inbox view">
         <option value="">My review queue</option><option value="assigned" ${filter === 'assigned' ? 'selected' : ''}>All assigned</option>
         ${person.canOverrideApproval ? `<option value="override" ${filter === 'override' ? 'selected' : ''}>Can override</option>` : ''}
@@ -360,7 +362,7 @@ function listView() {
           `<option value="${value}" ${value === inboxStatus ? 'selected' : ''}>${label}</option>`).join('')}
       </select>` : `<select id="filter" aria-label="Filter by status">${Object.entries({ '': 'All statuses', active: 'In review', ...statusOptions }).map(([v, l]) =>
         `<option value="${v}" ${v === filter ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
-      ${densityButton()}
+      ${densityButton()}</div>
       </header>
       <div id="request-list"><p class="empty" role="status">Loading requests…</p></div>
       ${pagination()}
@@ -398,7 +400,7 @@ function renderList() {
     <tbody role="rowgroup">${result.rows.map(r => `<tr class="request-row" role="row">
       ${inbox ? '' : `<td class="record-number" role="cell">${escape(prfNumber(r))}</td>`}
       <td class="request-identity" role="cell"><div class="request-row-title"><span class="request-row-icon" aria-hidden="true">${icon('list')}</span>
-        <div><strong>${escape(r.form.position)}</strong><small>${escape(inbox ? r.requester_name : r.form.area)}</small>
+        <div><strong>${escape(r.form.position)}</strong><small>${escape(inbox ? r.requester_name : r.form.area)}${inbox && r.branch_name ? `<span class="inbox-mobile-branch" aria-hidden="true"> · ${escape(r.branch_name)}</span>` : ''}</small>
         ${inbox && r.number ? `<small class="inbox-record-number">${escape(r.number)}</small>` : ''}</div></div></td>
       ${inbox ? `<td class="inbox-branch" role="cell">${escape(r.branch_name || '—')}</td>` : ''}
       <td class="request-submitted" role="cell"><span class="due-label" aria-hidden="true">Requested</span> ${escape(approvalTime(r.submitted_at, true))}</td>
@@ -860,7 +862,7 @@ function requestOptionField(kind, label, addLabel, names, selected) {
         <option value="">${kind === 'branch' ? 'Choose a branch' : kind === 'position' ? 'Choose a position' : 'Choose an area'}</option>
         ${choices.map(name => `<option value="${escape(name)}" ${name === selectedName ? 'selected' : ''}>${escape(name)}</option>`).join('')}
       </select></div>
-      ${addLabel ? button('add-request-option', 'Add', 'secondary request-option-add', 'plus',
+      ${addLabel ? button('add-request-option', '<span class="request-option-add-label">Add</span>', 'secondary request-option-add', 'plus',
         `aria-label="${escape(addLabel)}" title="${escape(addLabel)}" aria-haspopup="dialog"`) : ''}
     </div>
   </div>`;
@@ -1660,6 +1662,13 @@ app.addEventListener('input', e => {
 });
 app.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
+    const filterToggle = e.target.closest('.request-toolbar')?.querySelector('.filter-toggle[aria-expanded="true"]');
+    if (filterToggle && filterToggle.getClientRects().length) {
+      filterToggle.setAttribute('aria-expanded', 'false');
+      filterToggle.focus();
+      e.preventDefault();
+      return;
+    }
     const tools = e.target.closest('.user-tools[open], .account-menu[open]');
     if (tools) {
       tools.open = false;
@@ -1712,6 +1721,8 @@ app.addEventListener('click', async e => {
   }
   if (action === 'workforce' || action === 'employee-history' || action.startsWith('workforce-')) {
     await handleWorkforceAction(target);
+  } else if (action === 'request-filters') {
+    target.setAttribute('aria-expanded', String(target.getAttribute('aria-expanded') !== 'true'));
   } else if (action === 'density') {
     compact = !compact;
     const density = compact ? 'compact' : 'comfortable';

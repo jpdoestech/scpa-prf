@@ -91,6 +91,8 @@ h1[tabindex="-1"]:focus{outline:none}
 .register .request-toolbar,.users-panel .user-toolbar{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto;gap:.5rem;padding:.65rem}
 .request-toolbar .search,.user-toolbar-admin .user-search{grid-column:1/-1}
 .request-toolbar select{width:100%;min-width:0;padding-inline-end:1.7rem;background-position:right .45rem center}
+.request-filters{display:contents}
+.button.filter-toggle,.inbox-mobile-branch{display:none}
 .density{justify-self:end}
 .search input{font-size:1rem}
 .search input{min-width:0}
@@ -633,13 +635,45 @@ textarea{resize:vertical}
 @media(max-width:819px){
   .inbox-heading .inbox-count{display:flex;align-items:baseline;gap:.58rem;margin-top:.55rem;padding:.7rem .9rem;border-radius:var(--panel-radius);background:var(--feature);color:#e5efe9;line-height:1.25}
   .inbox-count strong{font-size:1.65rem;color:var(--white);font-weight:800}
-  .stats{gap:.35rem;border:0;background:transparent}
-  .stat{align-items:center;gap:.4rem;border-radius:var(--panel-radius);border:0;background:var(--white)}
+  .stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;border:0;background:transparent}
+  .stat{flex-direction:column;align-items:flex-start;gap:.06rem;border-radius:var(--panel-radius);border:0;background:var(--white)}
   .stat:nth-child(n){border:0}
-  .stat:first-child{background:var(--feature);color:#e5efe9}
-  .stat:first-child dd{color:var(--white)}
-  .register-inbox .page-navigation{gap:.3rem}
-  .register-inbox .page-size select{width:4.2rem}
+  .stat:first-child{grid-column:1/-1;flex-direction:row;align-items:baseline;justify-content:flex-start;gap:.58rem;padding:.7rem .9rem;background:var(--feature);line-height:1.25}
+  .stat dd{order:-1}
+  .stat:first-child dt{color:#e5efe9;font-size:.9rem;text-transform:lowercase}
+  .stat:first-child dd{font-size:1.65rem;color:var(--white)}
+  .register{border:0;background:transparent}
+  .register .request-toolbar{grid-template-columns:minmax(0,1fr) auto;padding:0 0 .7rem;border:0}
+  .register .request-toolbar .search{grid-column:1;background:var(--white)}
+  .button.filter-toggle{display:inline-flex;background:var(--white);border-radius:var(--action-radius)}
+  .filter-toggle[aria-expanded=true],.request-toolbar:has(.request-filters select option:checked:not([value=""])) .filter-toggle{background:var(--accent-soft)}
+  .request-filters{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.45rem;padding:.55rem;border-radius:var(--panel-radius);background:var(--white)}
+  .filter-toggle[aria-expanded=false]+.request-filters{display:none}
+  .request-filters .density{justify-self:start}
+  .register .pagination{gap:.35rem;padding-inline:0;background:transparent}
+  .register .page-navigation{gap:.3rem}
+  .register .page-size select{width:4.2rem}
+  .request-table tbody{background:var(--white);border-radius:var(--panel-radius)}
+  .request-table:not(.inbox-table) .request-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"identity identity" "number status" "requested action" "needed action"}
+  .request-table .record-number{font-weight:650;color:var(--muted)}
+  .inbox-table .request-row{grid-template-areas:"identity identity" "requested action" "needed action" "status action"}
+  .inbox-table .inbox-branch{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .inbox-mobile-branch{display:inline}
+  .inbox-table .data-action{align-self:end}
+  .frame:has(.request-editor) .nav{display:none}
+  .frame:has(.request-editor) .page{padding-bottom:max(1.4rem,env(safe-area-inset-bottom))}
+  .request-editor-heading{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;text-align:center}
+  .request-editor-heading>.back{grid-column:1;grid-row:1}
+  .request-editor-heading>div{grid-column:2;grid-row:1}
+  .request-editor-context{justify-content:center}
+  .request-editor .request-panel>h2{border-bottom:0;padding-bottom:.38rem}
+  .request-editor .request-panel>div{padding-top:.42rem}
+  .request-editor .request-option-add{width:44px;padding:0;border-radius:50%}
+  .request-editor .request-option-add .icon{width:20px;height:20px}
+  .request-option-add-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
+@media(min-width:370px) and (max-width:819px){
+  .request-editor .request-date-inputs{grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
 }
 
 @media print{
