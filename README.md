@@ -68,7 +68,7 @@ From **My requests**, open a pending PRF and select **Edit request** before eith
 
 When a requester resubmits a returned PRF, the timeline shows the **From** and **To** values for each changed field. The same history appears in the print and export preview.
 
-The **Approval inbox** badge counts requests currently awaiting your decision, across all inbox views. Use the separate status filter to find requests assigned to you at either review stage or with an Approved, Returned, or Disapproved outcome. **Compact** controls table and pagination density. The request tables remember your page size and density in the current browser.
+The **Approval inbox** badge counts requests currently awaiting your decision, across all inbox views. Use the separate status filter to find requests assigned to you at either review stage or with an Approved, Returned, or Disapproved outcome. Select **Compact** or **Comfortable** in the list toolbar to change row spacing. The setting is shared across Approval inbox, My requests, and Users in the current browser. Request lists also remember the page size.
 
 Open **My account** from your profile button to update your display name, profile picture, or password. Password changes require your current password. The sign-in email is displayed for reference.
 

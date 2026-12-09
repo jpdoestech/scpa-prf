@@ -134,10 +134,11 @@ export function workforceControls({ escape, icon, button, submitButton, field, a
       </section>` : ''}`;
   }
 
-  function accounts(data) {
+  function accounts(data, density) {
     const branchNames = new Map(branches(data));
-    return `<section class="panel request-panel" aria-label="Agency user accounts"><div class="heading"><h2>Agency users</h2>
+    return `<section class="panel request-panel agency-user-list" aria-label="Agency user accounts"><div class="heading"><h2>Agency users</h2>
       ${action('workforce-account','Add agency account','plus')}</div>
+      <div class="agency-user-toolbar">${density}</div>
       ${list(data.accounts.map(account => `<li><div><strong>${escape(account.name)}</strong><p class="muted small">${escape(account.email)} · ${roles[account.role]} · ${account.active ? 'Active' : 'Inactive'}</p>
       <p class="muted small">${escape(account.branches.map(id => branchNames.get(id) ?? id).join(', '))}</p>
       </div>${action('workforce-account','Manage','edit',account.id)}</li>`),'No agency accounts in scope.')}</section>`;

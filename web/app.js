@@ -26,7 +26,6 @@ const paths = {
   previous: '<path d="m14 6-6 6 6 6"/>',
   next: '<path d="m10 6 6 6-6 6"/>',
   open: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
-  compact: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16M4 14h16"/>',
   sliders: '<path d="M4 6h4m4 0h8M4 12h10m4 0h2M4 18h3m4 0h9"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
   person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/>',
   edit: '<path d="m4 16-1 5 5-1L20 8l-4-4L4 16Zm9-9 4 4"/>',
@@ -318,7 +317,13 @@ function openProfile() {
 
 const groups = ['Total requests', 'In review', 'Approved', 'Returned / disapproved'];
 const statusOptions = Object.fromEntries(Object.entries(statuses).map(([value, label]) => [value, label.replace(/ review$/, '')]));
-const densityButton = () => button('density', 'Compact', 'secondary density', 'compact', `aria-pressed="${compact}"`);
+function densityControl() {
+  return `<fieldset class="density-switch" aria-label="List density">
+    ${Object.entries({ compact: 'Compact', comfortable: 'Comfortable' }).map(([value, label]) => `<label class="density-option">
+      <input type="radio" name="list-density" value="${value}" ${compact === (value === 'compact') ? 'checked' : ''}>
+      <span>${icon('check')}${label}</span></label>`).join('')}
+  </fieldset>`;
+}
 function pagination() {
   return `<nav class="pagination" aria-label="Request pagination" hidden>
     <label class="page-size"><span>Rows<span class="page-label-extra"> per page</span></span> <select id="rows-per-page">${pageSizes.map(size =>
@@ -364,7 +369,7 @@ function listView() {
           `<option value="${value}" ${value === inboxStatus ? 'selected' : ''}>${label}</option>`).join('')}
       </select>` : `<select id="filter" aria-label="Filter by status">${Object.entries({ '': 'All statuses', active: 'In review', ...statusOptions }).map(([v, l]) =>
         `<option value="${v}" ${v === filter ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
-      ${densityButton()}</div>
+      </div>${densityControl()}
       </header>
       <div id="request-list"><p class="empty" role="status">Loading requests…</p></div>
       ${pagination()}
@@ -760,7 +765,7 @@ async function openAdmin(view = '', message = '', focusTab = false) {
               <option value="">All roles</option>${['Super admin', ...Object.values(roleLabels), 'Unassigned'].map(role =>
                 `<option${adminRole === role ? ' selected' : ''}>${escape(role)}</option>`).join('')}
             </select>` : ''}
-            ${densityButton()}<p id="user-count" class="user-count" role="status"></p></header>
+            ${densityControl()}<p id="user-count" class="user-count" role="status"></p></header>
           <table class="data-table user-table ${canManageScpaUsers() ? '' : 'scoped-user-table'}" role="table" aria-label="Accounts">
             <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Account</th>${canManageScpaUsers() ? '<th scope="col" role="columnheader">Role</th>' : ''}
               <th scope="col" role="columnheader">Branches</th>${canManageScpaUsers() ? '<th scope="col" role="columnheader">PRF access</th>' : ''}
@@ -1524,7 +1529,7 @@ async function openAgencyUsers({ focusTab = false, savedId, message = '' } = {})
     const directory = await agencyUserDirectory();
     if (revision !== routeRevision) return;
     agencyAccountsDirectory = directory;
-    panel.innerHTML = workforce.accounts(directory);
+    panel.innerHTML = workforce.accounts(directory, densityControl());
     if (savedId !== undefined) [...panel.querySelectorAll('[data-action="workforce-account"]')]
       .find(item => item.dataset.id === savedId)?.focus({ preventScroll: true });
     popupNotice(message);
@@ -1650,6 +1655,10 @@ app.addEventListener('change', async e => {
     page = 0;
     clearTimeout(searchTimer);
     await refreshList();
+  } else if (target.name === 'list-density') {
+    compact = target.value === 'compact';
+    app.querySelector('.page').dataset.density = target.value;
+    saveViewPreference('prf-table-density', target.value);
   } else if (target.id === 'user-role-filter') {
     adminRole = target.value;
     renderUserRows();
@@ -1777,12 +1786,6 @@ app.addEventListener('click', async e => {
     heading?.focus({ preventScroll: true });
   } else if (action === 'request-filters') {
     target.setAttribute('aria-expanded', String(target.getAttribute('aria-expanded') !== 'true'));
-  } else if (action === 'density') {
-    compact = !compact;
-    const density = compact ? 'compact' : 'comfortable';
-    app.querySelector('.page').dataset.density = density;
-    target.setAttribute('aria-pressed', String(compact));
-    saveViewPreference('prf-table-density', density);
   } else if (action === 'scroll-top') {
     const heading = app.querySelector('.page h1');
     if (heading) {
