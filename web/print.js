@@ -475,7 +475,7 @@ function paginatePrint(sections, footer, paperWidth, paperHeight) {
   return { scale, pageSections };
 }
 
-export async function preparePrint(row, paper, events, template = 'original', showWatermark = false, showLogo = true) {
+export async function preparePrint(row, paper, events, template = 'original', showWatermark = false, showLogo = false) {
   const paperWidth = paper === 'Letter' ? 215.9 : 210;
   const paperHeight = paper === 'Letter' ? 279.4 : 297;
   const wrapped = template === 'wrapped';

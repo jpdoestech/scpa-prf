@@ -1767,7 +1767,7 @@ app.addEventListener('click', async e => {
   } else if (action === 'print-settings' && person?.superAdmin) {
     try {
       target.disabled = true;
-      const { templates: enabled, show_status_watermark: watermark, show_logo: showLogo = true } = await printSettings();
+      const { templates: enabled, show_status_watermark: watermark, show_logo: showLogo = false } = await printSettings();
       if (!target.isConnected) return;
       target.disabled = false;
       const saved = await optionDialog('Print templates', `<p id="option-dialog-description">Enable one layout for everyone, or enable both so users can choose in Print/Export PRF.</p>
@@ -1919,7 +1919,7 @@ app.addEventListener('click', async e => {
     try {
       markBusy(true);
       const { row, events } = detail;
-      const { templates, show_status_watermark: watermark, show_logo: showLogo = true } = await printSettings();
+      const { templates, show_status_watermark: watermark, show_logo: showLogo = false } = await printSettings();
       const template = templates[0];
       const prepared = await preparePrint(row, paper, events, template, watermark, showLogo);
       const preview = printReturn = { button: target, scroll: window.scrollY, row, events, paper, templates, template, prepared, watermark, showLogo,

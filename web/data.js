@@ -86,7 +86,7 @@ export async function context() {
 }
 
 export async function printSettings() {
-  return config.demo ? { templates: ['original', 'wrapped'], show_status_watermark: true, show_logo: true }
+  return config.demo ? { templates: ['original', 'wrapped'], show_status_watermark: true, show_logo: false }
     : unwrap(await supabase.rpc('prf_get_print_settings'));
 }
 
