@@ -49,7 +49,7 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, c => (
 const appTitle = `<div class="brand"><strong>Online Personnel Requisition Portal</strong></div>`;
 const button = (name, label, style, glyph, attrs = '') =>
   `<button class="button ${style}" type="button" data-action="${name}" ${attrs}>${icon(glyph)}${label}</button>`;
-const backButton = (action, label) => button(action, label, 'secondary back', 'back');
+const backButton = (action, label) => button(action, `<span class="back-label">${label}</span>`, 'secondary back', 'back');
 const submitButton = (label, glyph, style = 'primary') =>
   `<button class="button ${style}" type="submit" data-mutation>${icon(glyph)}${label}</button>`;
 const badge = status => `<span class="badge ${escape(status)}">${escape(statuses[status])}</span>`;
@@ -124,7 +124,7 @@ const adminDisplayName = () => {
 
 function renderApprovalCount() {
   const count = document.getElementById('inbox-approval-count');
-  if (count) count.textContent = `${approvalCount} awaiting review`;
+  if (count) count.textContent = approvalCount;
   const badge = document.getElementById('pending-approval-count');
   if (!badge) return;
   const message = approvalCount === 1 ? '1 request awaiting your approval' : `${approvalCount} requests awaiting your approval`;
@@ -336,12 +336,11 @@ const allowedRequestList = mode => mode === 'requests' && !showMyRequests() ? 'i
 function listView() {
   const inbox = screen === 'inbox';
   renderFrame(`<div class="heading register-heading request-heading${inbox ? ' inbox-heading' : ''}">
-    <div><h1 tabindex="-1">${inbox ? 'Approval inbox' : 'My requests'}</h1>
-      ${inbox ? '<p id="inbox-approval-count" class="inbox-count"></p>' : ''}</div>
+    <h1 tabindex="-1">${inbox ? 'Approval inbox' : 'My requests'}</h1>
     <div class="actions">${person.canManageOptions ? button('request-options', '<span class="request-options-label">Request options</span>', inbox ? 'secondary inbox-options' : 'secondary', 'sliders', 'aria-label="Request options" title="Request options"') : ''}
       ${inbox || person.adminOnly ? '' : button('drafts', 'Drafts', 'secondary', 'archive')
         + (canStartRequest() ? button('new', '<span class="new-request-label">New request</span>', 'primary new-request-launch', 'plus', 'aria-label="New request" title="New request"') : '')}</div>
-    </div>
+    ${inbox ? '<p class="inbox-count"><strong id="inbox-approval-count"></strong> awaiting review</p>' : ''}</div>
     ${person.adminOnly ? `<section class="panel panel-content profile-setup">
       <h2>Set up your staff profile</h2><p>${inbox
         ? 'Add your staff profile and have requests assigned to you as an approver.'
