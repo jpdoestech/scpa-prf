@@ -44,7 +44,7 @@ const icon = key => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="c
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
 ));
-const appTitle = `<div class="brand"><strong>Personnel Request</strong></div>`;
+const appTitle = `<div class="brand"><strong>Online Personnel Requisition Portal</strong></div>`;
 const button = (name, label, style, glyph, attrs = '') =>
   `<button class="button ${style}" type="button" data-action="${name}" ${attrs}>${icon(glyph)}${label}</button>`;
 const backButton = (action, label) => button(action, label, 'secondary back', 'back');
