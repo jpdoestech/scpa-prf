@@ -232,10 +232,10 @@ function renderFrame(content) {
   const section = ['detail', 'new'].includes(screen) ? screenOrigin : screen === 'options' ? optionOrigin?.mode
     : screen === 'drafts' ? 'requests' : screen === 'workforce-request' ? 'workforce' : screen === 'agency-users' ? 'admin' : screen;
   const nav = (name, label, glyph) => `<button data-action="${name}" ${section === name ? 'aria-current="page"' : ''}
-    ${name === 'inbox' ? 'aria-describedby="pending-approval-summary"' : ''}>${icon(glyph)}<span>${label}</span>
+    ${name === 'inbox' ? 'aria-describedby="pending-approval-summary"' : ''}><span class="nav-icon">${icon(glyph)}</span><span>${label}</span>
     ${name === 'inbox' ? '<span id="pending-approval-count" class="pending-count" aria-hidden="true" hidden></span>' : ''}
   </button>`;
-  app.innerHTML = `<div class="frame${screen === 'inbox' ? ' inbox-frame' : ''}"><aside class="sidebar">${appTitle}
+  app.innerHTML = `<div class="frame"><aside class="sidebar">${appTitle}
     <nav class="nav" aria-label="Main navigation">${showMyRequests() ? nav('requests', 'My requests', 'list') : ''}
       ${person.approver || person.superAdmin ? nav('inbox', 'Approval inbox', 'inbox') : ''}
       ${person.superAdmin || person.canManageOptions || canManageAgencyUsers() ? nav('admin', 'Users', 'users') : ''}
@@ -335,12 +335,12 @@ const allowedRequestList = mode => mode === 'requests' && !showMyRequests() ? 'i
 
 function listView() {
   const inbox = screen === 'inbox';
-  renderFrame(`<div class="heading register-heading request-heading">
+  renderFrame(`<div class="heading register-heading request-heading${inbox ? ' inbox-heading' : ''}">
     <div><h1 tabindex="-1">${inbox ? 'Approval inbox' : 'My requests'}</h1>
       ${inbox ? '<p id="inbox-approval-count" class="inbox-count"></p>' : ''}</div>
-    <div class="actions">${person.canManageOptions ? button('request-options', 'Request options', inbox ? 'primary' : 'secondary', inbox ? 'sliders' : 'list') : ''}
+    <div class="actions">${person.canManageOptions ? button('request-options', '<span class="request-options-label">Request options</span>', inbox ? 'secondary inbox-options' : 'secondary', 'sliders', 'aria-label="Request options" title="Request options"') : ''}
       ${inbox || person.adminOnly ? '' : button('drafts', 'Drafts', 'secondary', 'archive')
-        + (canStartRequest() ? button('new', 'New request', 'primary', 'plus') : '')}</div>
+        + (canStartRequest() ? button('new', '<span class="new-request-label">New request</span>', 'primary new-request-launch', 'plus', 'aria-label="New request" title="New request"') : '')}</div>
     </div>
     ${person.adminOnly ? `<section class="panel panel-content profile-setup">
       <h2>Set up your staff profile</h2><p>${inbox
@@ -353,7 +353,6 @@ function listView() {
     <section class="panel register ${inbox ? 'register-inbox' : ''}" aria-label="${inbox ? 'Assigned requests' : 'Request history'}">
       <header class="panel-header request-toolbar">
       <label class="search">${icon('search')}<input id="search" type="search" maxlength="80" aria-label="Search requests" placeholder="${inbox ? 'Search requests' : 'Search'}" value="${escape(search)}"></label>
-      ${inbox ? densityButton() : ''}
       ${inbox ? `<select id="filter" aria-label="Approval inbox view">
         <option value="">My review queue</option><option value="assigned" ${filter === 'assigned' ? 'selected' : ''}>All assigned</option>
         ${person.canOverrideApproval ? `<option value="override" ${filter === 'override' ? 'selected' : ''}>Can override</option>` : ''}
@@ -361,7 +360,8 @@ function listView() {
         <option value="">All statuses</option>${Object.entries(statusOptions).map(([value, label]) =>
           `<option value="${value}" ${value === inboxStatus ? 'selected' : ''}>${label}</option>`).join('')}
       </select>` : `<select id="filter" aria-label="Filter by status">${Object.entries({ '': 'All statuses', active: 'In review', ...statusOptions }).map(([v, l]) =>
-        `<option value="${v}" ${v === filter ? 'selected' : ''}>${l}</option>`).join('')}</select>${densityButton()}`}
+        `<option value="${v}" ${v === filter ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
+      ${densityButton()}
       </header>
       <div id="request-list"><p class="empty" role="status">Loading requests…</p></div>
       ${pagination()}
@@ -398,13 +398,14 @@ function renderList() {
       <th scope="col" role="columnheader" class="data-action">Action</th></tr></thead>
     <tbody role="rowgroup">${result.rows.map(r => `<tr class="request-row" role="row">
       ${inbox ? '' : `<td class="record-number" role="cell">${escape(prfNumber(r))}</td>`}
-      <td class="request-identity" role="cell"><strong>${escape(r.form.position)}</strong><small>${escape(inbox ? r.requester_name : r.form.area)}</small>
-        ${inbox && r.number ? `<small class="inbox-record-number">${escape(r.number)}</small>` : ''}</td>
+      <td class="request-identity" role="cell"><div class="request-row-title"><span class="request-row-icon" aria-hidden="true">${icon('list')}</span>
+        <div><strong>${escape(r.form.position)}</strong><small>${escape(inbox ? r.requester_name : r.form.area)}</small>
+        ${inbox && r.number ? `<small class="inbox-record-number">${escape(r.number)}</small>` : ''}</div></div></td>
       ${inbox ? `<td class="inbox-branch" role="cell">${escape(r.branch_name || '—')}</td>` : ''}
       <td class="request-submitted" role="cell"><span class="due-label" aria-hidden="true">Requested</span> ${escape(approvalTime(r.submitted_at, true))}</td>
       <td class="due" role="cell"><span class="due-label" aria-hidden="true">Needed</span> ${escape(neededDateRange(r.form))}</td>
       <td class="request-status" role="cell">${badge(r.status)}</td>
-      <td class="data-action" role="cell">${button('record', action, 'secondary row-button', 'open',
+      <td class="data-action" role="cell">${button('record', action, 'secondary row-button', 'next',
         `data-id="${escape(r.id)}" aria-label="${action} ${r.number ? `${escape(r.number)}, ` : ''}${escape(r.form.position)}"`)}</td>
     </tr>`).join('')}</tbody></table>`;
 }
