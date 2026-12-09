@@ -911,7 +911,7 @@ function formView(options) {
   const editingPending = edit && edit.status !== 'returned';
   const autoApprove = !edit && person.role === 'hrd';
   const submitLabel = editingPending ? 'Save changes' : autoApprove ? 'Submit and approve'
-    : (edit ? 'Resubmit' : 'Submit') + (delegate || edit?.officer_id ? ' request' : ' to supervisor');
+    : (edit ? 'Resubmit' : 'Submit') + (delegate || edit?.officer_id || person.role === 'supervisor' ? ' request' : ' to supervisor');
   renderFrame(`<div class="heading register-heading request-editor-heading"><div><h1 tabindex="-1">${heading}</h1>
       <div class="request-editor-context">${edit ? badge(edit.status) : ''}<p>${escape(person.name)}</p></div></div>${backButton('back', fromDrafts ? 'Back to drafts' : 'Back to requests')}</div>
     <form id="request-form" class="sheet request-editor">
@@ -2253,7 +2253,7 @@ app.addEventListener('submit', async event => {
         : await submit({ id: pendingId, form: values, version: edit?.version });
       draft = null;
       requestDirty = false;
-      const recipient = row.status === 'officer' ? 'the Officer/Agent' : 'the supervisor';
+      const recipient = { officer: 'the Officer/Agent', hrd: 'HRD', supervisor: 'the supervisor' }[row.status];
       const message = row.hrd_submission_auto_approved ? `Request approved as ${row.number}.`
         : editingPending ? 'Request updated.' : `Request ${edit ? 'resubmitted' : 'submitted'} to ${recipient}.`;
       await openRecord(row.id, screenOrigin, message);

@@ -59,7 +59,8 @@ export const skippedApproval = (r, id) => {
   return '';
 };
 export const canEditRequest = (r, requesterId) => r.requester_id === requesterId &&
-  (r.status === 'returned' || (['officer', 'supervisor'].includes(r.status) && !r.supervisor_at && !r.hrd_at));
+  (r.status === 'returned' || ((['officer', 'supervisor'].includes(r.status) || (r.status === 'hrd' && r.supervisor_review_skipped))
+    && !r.supervisor_at && !r.hrd_at));
 
 export const nextActor = r => ({
   officer: r.officer_name,
@@ -71,6 +72,7 @@ export const eventTitle = e => {
   if (e.action === 'submitted') return 'Request submitted';
   if (e.action === 'edited') return 'Request edited';
   if (e.action === 'resubmitted') return 'Request resubmitted';
+  if (e.action === 'supervisor_review_skipped') return 'Routed directly to HRD';
   if (e.action === 'auto_approved') {
     if (e.stage === 'hrd') return 'Automatically approved on HRD submission';
     if (e.stage === 'officer') return 'Officer/Agent step auto-approved';
