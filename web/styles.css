@@ -482,11 +482,11 @@ textarea{resize:vertical}
   .print-template-choice{grid-column:auto}
 }
 .print-template-settings{margin:0;padding:.2rem .65rem;border:1px solid var(--line);border-radius:9px}
-.print-watermark-setting{cursor:pointer}
-.print-watermark-setting input[role=switch]{appearance:none;width:2.4rem;height:1.4rem;padding:0;display:grid;align-items:center;border:1px solid #687e72;border-radius:999px;background:#e1e9e3;cursor:pointer}
-.print-watermark-setting input[role=switch]::before{content:"";width:.95rem;height:.95rem;margin-inline:.18rem;border-radius:50%;background:#586d62}
-.print-watermark-setting input[role=switch]:checked{background:var(--green);border-color:var(--green);justify-items:end}
-.print-watermark-setting input[role=switch]:checked::before{background:#fff}
+.print-option-switch{cursor:pointer}
+.print-option-switch input[role=switch]{appearance:none;width:2.4rem;height:1.4rem;padding:0;display:grid;align-items:center;border:1px solid #687e72;border-radius:999px;background:#e1e9e3;cursor:pointer}
+.print-option-switch input[role=switch]::before{content:"";width:.95rem;height:.95rem;margin-inline:.18rem;border-radius:50%;background:#586d62}
+.print-option-switch input[role=switch]:checked{background:var(--green);border-color:var(--green);justify-items:end}
+.print-option-switch input[role=switch]:checked::before{background:#fff}
 .print-phone-help{margin-top:.5rem}
 #print-root{font-family:Arial,sans-serif}
 .print-sheet{background:white;padding:clamp(.75rem,5vw,var(--print-inset,14mm))}

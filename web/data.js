@@ -86,13 +86,13 @@ export async function context() {
 }
 
 export async function printSettings() {
-  return config.demo ? { templates: ['original', 'wrapped'], show_status_watermark: true }
+  return config.demo ? { templates: ['original', 'wrapped'], show_status_watermark: true, show_logo: true }
     : unwrap(await supabase.rpc('prf_get_print_settings'));
 }
 
-export async function savePrintSettings(templates, showWatermark) {
+export async function savePrintSettings(templates, showWatermark, showLogo) {
   return unwrap(await supabase.rpc('prf_save_print_settings', {
-    enabled_templates: templates, show_watermark: showWatermark,
+    enabled_templates: templates, show_watermark: showWatermark, show_logo: showLogo,
   }));
 }
 

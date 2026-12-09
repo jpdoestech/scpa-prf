@@ -1767,17 +1767,18 @@ app.addEventListener('click', async e => {
   } else if (action === 'print-settings' && person?.superAdmin) {
     try {
       target.disabled = true;
-      const { templates: enabled, show_status_watermark: watermark } = await printSettings();
+      const { templates: enabled, show_status_watermark: watermark, show_logo: showLogo = true } = await printSettings();
       if (!target.isConnected) return;
       target.disabled = false;
       const saved = await optionDialog('Print templates', `<p id="option-dialog-description">Enable one layout for everyone, or enable both so users can choose in Print/Export PRF.</p>
         <fieldset class="print-template-settings" aria-label="Available layouts">${Object.entries(printTemplateLabels).map(([template, label]) =>
           `<label class="branch-check"><input type="checkbox" name="template" value="${template}" ${enabled.includes(template) ? 'checked' : ''}>${label}</label>`).join('')}</fieldset>
-        <label class="branch-check print-watermark-setting"><input type="checkbox" role="switch" name="watermark" ${watermark ? 'checked' : ''}>Show status watermark</label>
+        <label class="branch-check print-option-switch"><input type="checkbox" role="switch" name="logo" ${showLogo ? 'checked' : ''}>Show logo</label>
+        <label class="branch-check print-option-switch"><input type="checkbox" role="switch" name="watermark" ${watermark ? 'checked' : ''}>Show status watermark</label>
         ${optionDialogFooter('save', 'Save settings', 'check')}`, target, { alert: false, confirmation: form => {
         if (!form.querySelector('input[name="template"]:checked')) throw new Error('Enable at least one print template.');
-        return { title: 'Save print settings?', message: 'The template and watermark settings will apply to everyone.', label: 'Save settings' };
-      }, save: form => savePrintSettings(new FormData(form).getAll('template'), form.elements.watermark.checked) });
+        return { title: 'Save print settings?', message: 'The selected layouts, logo, and watermark settings will apply to everyone.', label: 'Save settings' };
+      }, save: form => savePrintSettings(new FormData(form).getAll('template'), form.elements.watermark.checked, form.elements.logo.checked) });
       if (saved) popupNotice('Print settings saved.');
     } catch (error) {
       popupNotice(error.message, true);
@@ -1918,10 +1919,10 @@ app.addEventListener('click', async e => {
     try {
       markBusy(true);
       const { row, events } = detail;
-      const { templates, show_status_watermark: watermark } = await printSettings();
+      const { templates, show_status_watermark: watermark, show_logo: showLogo = true } = await printSettings();
       const template = templates[0];
-      const prepared = await preparePrint(row, paper, events, template, watermark);
-      const preview = printReturn = { button: target, scroll: window.scrollY, row, events, paper, templates, template, prepared, watermark,
+      const prepared = await preparePrint(row, paper, events, template, watermark, showLogo);
+      const preview = printReturn = { button: target, scroll: window.scrollY, row, events, paper, templates, template, prepared, watermark, showLogo,
         filename: row.number ?? `PRF-pending-${row.id.slice(0, 8)}` };
       printTemplateSelect.replaceChildren(...templates.map(key => new Option(printTemplateLabels[key], key)));
       printTemplateSelect.disabled = templates.length < 2;
@@ -1984,7 +1985,7 @@ async function updatePrintLayout(event) {
   printDownload.disabled = copyImageButton.disabled = true;
   popupNotice();
   try {
-    preview.prepared = await preparePrint(preview.row, size, preview.events, template, preview.watermark);
+    preview.prepared = await preparePrint(preview.row, size, preview.events, template, preview.watermark, preview.showLogo);
     preview.template = template;
     preview.paper = paper = size;
     document.getElementById('paper').value = size;

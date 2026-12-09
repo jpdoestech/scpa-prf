@@ -154,7 +154,7 @@ function formSection(context, name, draw, family = sans) {
   return { svg, height };
 }
 
-async function originalForm(row, watermark) {
+async function originalForm(row, watermark, showLogo) {
   const f = row.form;
   const artwork = await embeddedImage(originalTemplate);
   const context = document.createElement('canvas').getContext('2d');
@@ -234,7 +234,16 @@ async function originalForm(row, watermark) {
     const svg = svgNode('svg', { role: 'img', 'aria-label': label, xmlns: svgNS });
     const sourceId = 'original-prf-artwork-' + index;
     const defs = svgNode('defs', {});
-    defs.append(svgNode('image', { id: sourceId, x: 30, y: 469, width: 552, height: 465, href: artwork }));
+    const source = svgNode('image', { id: sourceId, x: 30, y: 469, width: formWidth, height: 465, href: artwork });
+    if (!showLogo && index === 0) {
+      // The first 30 artwork units contain only the logo and its caption.
+      const clipId = sourceId + '-no-logo';
+      const clip = svgNode('clipPath', { id: clipId });
+      clip.append(svgNode('rect', { x: 30, y: 499, width: formWidth, height: 435 }));
+      defs.append(clip);
+      source.setAttribute('clip-path', 'url(#' + clipId + ')');
+    }
+    defs.append(source);
     svg.append(defs);
     const start = bands[index];
     const end = bands[index + 1];
@@ -271,17 +280,17 @@ async function originalForm(row, watermark) {
   return { sections, otherDetails: f.qualifications ? [['Qualifications', f.qualifications]] : [] };
 }
 
-async function wrappedForm(row, watermark) {
+async function wrappedForm(row, watermark, showLogo) {
   const f = row.form;
-  const picture = await embeddedImage(logo);
+  const picture = showLogo ? await embeddedImage(logo) : null;
   const context = document.createElement('canvas').getContext('2d');
   const section = (name, draw) => formSection(context, name, draw, serif);
   const sections = [
     section('SCPA Personnel Requisition Form', ({ svg, add, text, rule, fields }) => {
       if (watermark) svg.append(statusWatermark(watermark, 476, 24, .58));
-      add('image', { href: picture, x: 2, y: 0, width: 84, height: 25, preserveAspectRatio: 'xMinYMid meet' });
-      text('PERSONNEL REQUISITION FORM (Agency)', 96, 13, 16, 'bold');
-      text('Human Resources and Development', 96, 26, 11, 'normal', '#555');
+      if (picture) add('image', { href: picture, x: 2, y: 0, width: 84, height: 25, preserveAspectRatio: 'xMinYMid meet' });
+      text('PERSONNEL REQUISITION FORM (Agency)', picture ? 96 : 2, 13, 16, 'bold');
+      text('Human Resources and Development', picture ? 96 : 2, 26, 11, 'normal', '#555');
       rule(2, 32, formWidth - 4);
       text('INSTRUCTIONS', 2, 44, 9, 'bold');
       text('Complete this form and submit it for Supervisor and HRD review.', 77, 44, 10);
@@ -466,14 +475,14 @@ function paginatePrint(sections, footer, paperWidth, paperHeight) {
   return { scale, pageSections };
 }
 
-export async function preparePrint(row, paper, events, template = 'original', showWatermark = false) {
+export async function preparePrint(row, paper, events, template = 'original', showWatermark = false, showLogo = true) {
   const paperWidth = paper === 'Letter' ? 215.9 : 210;
   const paperHeight = paper === 'Letter' ? 279.4 : 297;
   const wrapped = template === 'wrapped';
   const family = wrapped ? serif : sans;
   const fontCss = wrapped ? await loadSerifFonts() : '';
   const watermark = showWatermark ? statusWatermarks.get(row.status) : undefined;
-  const { sections, otherDetails } = await (wrapped ? wrappedForm(row, watermark) : originalForm(row, watermark));
+  const { sections, otherDetails } = await (wrapped ? wrappedForm(row, watermark, showLogo) : originalForm(row, watermark, showLogo));
   const details = postApprovalSections(otherDetails, row.form.assignment_remarks, events, wrapped);
   sections.push(...details.sections);
   for (const section of sections) section.fontCss = fontCss;
