@@ -33,7 +33,14 @@ h1[tabindex="-1"]:focus{outline:none}
 .page{width:min(100%,74rem);margin-inline:auto;padding:1.1rem .85rem 3rem}
 .page-top{grid-column:2;grid-row:1;min-width:0}
 .account{display:flex;align-items:center;gap:.35rem;font-size:.85rem;min-width:0}
-.account-name{display:none}
+.account-name{display:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.account-menu{position:relative;flex:1;min-width:0}
+.account-menu summary{width:100%;list-style:none;cursor:pointer}
+.account-menu summary::-webkit-details-marker{display:none}
+.account-menu-panel{position:absolute;z-index:8;inset-inline-end:0;inset-block-start:calc(100% + .5rem);width:max-content;min-width:11rem;max-width:calc(100vw - 4.7rem);background:var(--white);border:1px solid var(--control-border);border-radius:3px;box-shadow:0 6px 18px #102d2826;color:var(--deep)}
+.account-full-name{overflow-x:auto;white-space:nowrap;padding:.55rem .7rem;border-bottom:1px solid var(--line);font-weight:800}
+.account-menu-panel .button{width:100%;justify-content:flex-start;border:0;padding-inline:.7rem}
+.account-menu-panel .icon{width:17px;height:17px}
 .button.profile-button{min-width:0;min-height:44px;padding:.3rem .45rem;gap:.35rem}
 .profile-button[aria-current=page]{background:#e8f3ed;border-color:#91b8a3}
 .profile-button .icon{width:13px;height:13px}
@@ -528,8 +535,9 @@ textarea{resize:vertical}
   .nav .pending-count{margin-inline-start:auto}
   .page{padding:1.8rem clamp(1.3rem,3vw,2.6rem) 4rem}
   .page-top{margin-top:auto;padding-top:.65rem;border-top:1px solid var(--line)}
-  .account-name{display:block;flex:1;min-width:0;overflow-wrap:break-word}
-  .profile-button{flex:1;justify-content:flex-start;text-align:left;white-space:normal}
+  .account-name{display:block;flex:1}
+  .profile-button{justify-content:flex-start;text-align:left}
+  .account-menu-panel{inset-inline:0 auto;inset-block:auto calc(100% + .5rem);max-width:calc(100vw - 2rem)}
   .profile-layout{grid-template-columns:repeat(2,minmax(0,1fr))}
   .panel-header{display:flex;align-items:center;gap:1rem;justify-content:space-between}
   .panel-header h2{margin:0}
@@ -558,6 +566,69 @@ textarea{resize:vertical}
   .register-inbox .request-toolbar{grid-template-columns:minmax(0,1fr) auto minmax(10rem,12rem) minmax(9rem,11rem)}
   .detail-layout{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start}
 }
+
+.inbox-frame{--inbox-rail:#0e342a;--inbox-edge:#c0cbc4;--inbox-radius:3px;background:#f7f7f4}
+.inbox-frame .sidebar{background:var(--inbox-rail);color:#fff;border-color:var(--inbox-rail)}
+.inbox-frame .sidebar :is(.profile-button,.signout):focus-visible{outline-color:#8ee3b7}
+.inbox-frame :is(.button,.nav button,.search,select,.register,.pagination,.badge,.account-avatar,.pending-count){border-radius:var(--inbox-radius)}
+.inbox-frame .account-avatar{background:#c9e5d6;color:var(--inbox-rail)}
+.inbox-frame :is(.profile-button,.signout){background:transparent;border-color:#719e8c;color:#fff}
+.inbox-frame :is(.profile-button,.signout):hover,.inbox-frame .account-menu[open] .profile-button{background:#1a5142}
+.inbox-frame .primary{background:#105442}
+.inbox-frame .primary:hover{background:#0c4334}
+.inbox-frame .request-heading{margin-bottom:1rem}
+.inbox-frame .request-heading h1{font-size:clamp(1.65rem,3.3vw,2.5rem)}
+.inbox-frame .request-heading .inbox-count{margin-top:.22rem;font-size:.9rem;font-weight:700;font-variant-numeric:tabular-nums}
+.inbox-frame .request-heading .actions:empty{display:none}
+.inbox-frame .register{border-color:var(--inbox-edge)}
+.inbox-frame .request-toolbar{background:#fafbf9}
+.inbox-frame .search,.inbox-frame .request-toolbar select,.inbox-frame .page-size select{background-color:#fff;border-color:var(--inbox-edge)}
+.inbox-frame .pagination{background:#fafbf9}
+.inbox-table .inbox-branch{color:var(--muted)}
+.inbox-table .inbox-record-number{color:var(--deep);font-variant-numeric:tabular-nums}
+.inbox-table .badge.hrd{background:#ffedc5;color:#674500}
+.inbox-table .badge::before{width:7px;height:7px;border-radius:1px}
+.inbox-table .row-button{flex-direction:row-reverse;border-color:#719e8c;color:var(--deep)}
+.inbox-table tbody tr:nth-child(even):not(:hover,:focus-within){background:#fff}
+@media(min-width:820px){
+  .inbox-frame .page-top{border-color:#3d6559}
+  .inbox-frame .nav button{color:#e7f0eb;border-inline-start:3px solid transparent}
+  .inbox-frame .nav button:hover{background:#1a5142;color:#fff}
+  .inbox-frame .nav button[aria-current=page]{background:#1a5a46;border-inline-start-color:#8ee3b7;color:#fff}
+  .inbox-frame .nav button:focus-visible{outline-color:#8ee3b7}
+  .inbox-frame .pending-count{background:#d8f1e2;color:var(--inbox-rail)}
+}
+@media(min-width:900px){
+  .inbox-table th:first-child{width:auto;white-space:normal}
+  .inbox-table th{background:#e9efe9;color:#253e33}
+  [data-density=compact] .inbox-table :is(td,th){padding:.45rem .65rem}
+}
+@media(min-width:1050px){
+  [data-density=compact] .register-inbox .request-toolbar :is(.button,select,.search input){min-height:38px}
+}
+@media(max-width:1049px){
+  .inbox-frame .register-inbox .request-toolbar{grid-template-columns:auto minmax(0,1fr)}
+  .inbox-frame .register-inbox .request-toolbar :is(.search,#inbox-status){grid-column:1/-1}
+  .inbox-frame .register-inbox .request-toolbar #filter{grid-column:auto}
+  .inbox-frame .request-toolbar .density{justify-self:start}
+}
+@media(max-width:899px){
+  .inbox-table .request-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"identity identity" "branch branch" "requested requested" "needed needed" "status action"}
+  .inbox-table .inbox-branch{grid-area:branch;font-size:.82rem}
+  .inbox-table .request-status{justify-self:start}
+  .inbox-table :is(.request-status,.data-action){margin-top:.18rem}
+}
+@media(max-width:819px){
+  .inbox-frame .sidebar{padding-bottom:.5rem}
+  .inbox-frame .nav{background:#fff;box-shadow:none;backdrop-filter:none;padding-inline:0;gap:0}
+  .inbox-frame .nav button[aria-current=page]{background:#105442;color:#fff}
+  .inbox-frame .nav button[aria-current=page] .pending-count{background:#d8f1e2;color:var(--inbox-rail)}
+  .inbox-frame .profile-button{width:44px;padding:0}
+  .inbox-frame .profile-button .icon{display:none}
+  .inbox-frame .page-navigation{gap:.3rem}
+  .inbox-frame .page-size select{width:4.2rem}
+}
+
 @media print{
   html,body{margin:0!important;background:white!important;color:black!important}
   #print-preview{width:100%;padding:0;margin:0}

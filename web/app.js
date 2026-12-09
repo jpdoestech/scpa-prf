@@ -27,6 +27,8 @@ const paths = {
   next: '<path d="m10 6 6 6-6 6"/>',
   open: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
   compact: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16M4 14h16"/>',
+  sliders: '<path d="M4 6h4m4 0h8M4 12h10m4 0h2M4 18h3m4 0h9"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
+  person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/>',
   edit: '<path d="m4 16-1 5 5-1L20 8l-4-4L4 16Zm9-9 4 4"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   retry: '<path d="M4 11a8 8 0 1 1 2 6M4 5v6h6"/>',
@@ -121,6 +123,8 @@ const adminDisplayName = () => {
 };
 
 function renderApprovalCount() {
+  const count = document.getElementById('inbox-approval-count');
+  if (count) count.textContent = `${approvalCount} awaiting review`;
   const badge = document.getElementById('pending-approval-count');
   if (!badge) return;
   const message = approvalCount === 1 ? '1 request awaiting your approval' : `${approvalCount} requests awaiting your approval`;
@@ -231,7 +235,7 @@ function renderFrame(content) {
     ${name === 'inbox' ? 'aria-describedby="pending-approval-summary"' : ''}>${icon(glyph)}<span>${label}</span>
     ${name === 'inbox' ? '<span id="pending-approval-count" class="pending-count" aria-hidden="true" hidden></span>' : ''}
   </button>`;
-  app.innerHTML = `<div class="frame"><aside class="sidebar">${appTitle}
+  app.innerHTML = `<div class="frame${screen === 'inbox' ? ' inbox-frame' : ''}"><aside class="sidebar">${appTitle}
     <nav class="nav" aria-label="Main navigation">${showMyRequests() ? nav('requests', 'My requests', 'list') : ''}
       ${person.approver || person.superAdmin ? nav('inbox', 'Approval inbox', 'inbox') : ''}
       ${person.superAdmin || person.canManageOptions || canManageAgencyUsers() ? nav('admin', 'Users', 'users') : ''}
@@ -241,10 +245,15 @@ function renderFrame(content) {
       ${config.demo ? `<span class="demo-tag">Demo</span><select id="demo-role" aria-label="Demo role">
         ${Object.entries({ employee: 'Officer/Agent', coordinator: 'Coordinator', supervisor: 'Supervisor', hrd: 'HRD' })
           .map(([key, label]) => `<option value="${key}" ${key === currentDemoRole() ? 'selected' : ''}>${label}</option>`).join('')}
-      </select>` : `<button class="button secondary profile-button" type="button" data-action="profile" aria-label="My account"
-        ${screen === 'profile' ? 'aria-current="page"' : ''} title="My account">
+      </select>` : `<details class="account-menu">
+        <summary class="button secondary profile-button" aria-label="Account menu">
         <span class="avatar account-avatar" data-own-avatar aria-hidden="true">${avatarImage()}</span>
-        <span class="account-name" data-own-name>${escape(person.name)}</span>${icon('next')}</button>
+        <span class="account-name" data-own-name>${escape(person.name)}</span>${icon('next')}</summary>
+        <div class="account-menu-panel">
+          <p class="account-full-name" data-own-name>${escape(person.name)}</p>
+          ${button('profile', 'My account', 'secondary', 'person', screen === 'profile' ? 'aria-current="page"' : '')}
+        </div>
+      </details>
         ${button('signout', '', 'secondary signout', 'exit', 'aria-label="Sign out" title="Sign out"')}`}
     </div></header>
   </aside><div class="page" data-density="${compact ? 'compact' : 'comfortable'}">
@@ -327,8 +336,9 @@ const allowedRequestList = mode => mode === 'requests' && !showMyRequests() ? 'i
 function listView() {
   const inbox = screen === 'inbox';
   renderFrame(`<div class="heading register-heading request-heading">
-    <h1 tabindex="-1">${inbox ? 'Approval inbox' : 'My requests'}</h1>
-    <div class="actions">${person.canManageOptions ? button('request-options', 'Request options', 'secondary', 'list') : ''}
+    <div><h1 tabindex="-1">${inbox ? 'Approval inbox' : 'My requests'}</h1>
+      ${inbox ? '<p id="inbox-approval-count" class="inbox-count"></p>' : ''}</div>
+    <div class="actions">${person.canManageOptions ? button('request-options', 'Request options', inbox ? 'primary' : 'secondary', inbox ? 'sliders' : 'list') : ''}
       ${inbox || person.adminOnly ? '' : button('drafts', 'Drafts', 'secondary', 'archive')
         + (canStartRequest() ? button('new', 'New request', 'primary', 'plus') : '')}</div>
     </div>
@@ -342,7 +352,7 @@ function listView() {
       `<div class="stat"><dt>${label}</dt><dd id="count-${i}">–</dd></div>`).join('')}</dl>`}
     <section class="panel register ${inbox ? 'register-inbox' : ''}" aria-label="${inbox ? 'Assigned requests' : 'Request history'}">
       <header class="panel-header request-toolbar">
-      <label class="search">${icon('search')}<input id="search" type="search" maxlength="80" aria-label="Search requests" placeholder="Search" value="${escape(search)}"></label>
+      <label class="search">${icon('search')}<input id="search" type="search" maxlength="80" aria-label="Search requests" placeholder="${inbox ? 'Search requests' : 'Search'}" value="${escape(search)}"></label>
       ${inbox ? densityButton() : ''}
       ${inbox ? `<select id="filter" aria-label="Approval inbox view">
         <option value="">My review queue</option><option value="assigned" ${filter === 'assigned' ? 'selected' : ''}>All assigned</option>
@@ -377,21 +387,25 @@ function renderList() {
       screen === 'inbox' ? (filter === 'assigned' ? 'No requests are assigned to you.' : 'No requests are waiting for your decision.') : 'You haven’t submitted a request yet.'}</p>`;
     return;
   }
-  const showRequested = screen === 'requests';
-  target.innerHTML = `<table class="data-table request-table${showRequested ? ' request-table-with-submitted' : ''}" role="table" aria-label="${screen === 'inbox' ? 'Approval inbox' : 'My requests'}">
-    <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">PRF number</th>
-      <th scope="col" role="columnheader">Position / ${screen === 'inbox' ? 'requester' : 'assigned area'}</th>
-      ${showRequested ? '<th scope="col" role="columnheader">Date requested</th>' : ''}
+  const inbox = screen === 'inbox';
+  const action = inbox && filter !== 'assigned' ? 'Review' : 'Open';
+  target.innerHTML = `<table class="data-table request-table request-table-with-submitted${inbox ? ' inbox-table' : ''}" role="table" aria-label="${inbox ? 'Approval inbox' : 'My requests'}">
+    <thead role="rowgroup"><tr role="row">${inbox ? '' : '<th scope="col" role="columnheader">PRF number</th>'}
+      <th scope="col" role="columnheader">Position / ${inbox ? 'requester' : 'assigned area'}</th>
+      ${inbox ? '<th scope="col" role="columnheader">Branch</th>' : ''}
+      <th scope="col" role="columnheader">Date requested</th>
       <th scope="col" role="columnheader">Date needed</th><th scope="col" role="columnheader">Status</th>
       <th scope="col" role="columnheader" class="data-action">Action</th></tr></thead>
     <tbody role="rowgroup">${result.rows.map(r => `<tr class="request-row" role="row">
-      <td class="record-number" role="cell">${escape(prfNumber(r))}</td>
-      <td class="request-identity" role="cell"><strong>${escape(r.form.position)}</strong><small>${escape(screen === 'inbox' ? r.requester_name : r.form.area)}</small></td>
-      ${showRequested ? `<td class="request-submitted" role="cell"><span class="due-label" aria-hidden="true">Requested</span> ${escape(approvalTime(r.submitted_at, true))}</td>` : ''}
+      ${inbox ? '' : `<td class="record-number" role="cell">${escape(prfNumber(r))}</td>`}
+      <td class="request-identity" role="cell"><strong>${escape(r.form.position)}</strong><small>${escape(inbox ? r.requester_name : r.form.area)}</small>
+        ${inbox && r.number ? `<small class="inbox-record-number">${escape(r.number)}</small>` : ''}</td>
+      ${inbox ? `<td class="inbox-branch" role="cell">${escape(r.branch_name || '—')}</td>` : ''}
+      <td class="request-submitted" role="cell"><span class="due-label" aria-hidden="true">Requested</span> ${escape(approvalTime(r.submitted_at, true))}</td>
       <td class="due" role="cell"><span class="due-label" aria-hidden="true">Needed</span> ${escape(neededDateRange(r.form))}</td>
       <td class="request-status" role="cell">${badge(r.status)}</td>
-      <td class="data-action" role="cell">${button('record', 'Open', 'secondary row-button', 'open',
-        `data-id="${escape(r.id)}" aria-label="Open ${r.number ? `${escape(r.number)}, ` : ''}${escape(r.form.position)}"`)}</td>
+      <td class="data-action" role="cell">${button('record', action, 'secondary row-button', 'open',
+        `data-id="${escape(r.id)}" aria-label="${action} ${r.number ? `${escape(r.number)}, ` : ''}${escape(r.form.position)}"`)}</td>
     </tr>`).join('')}</tbody></table>`;
 }
 
@@ -1646,10 +1660,11 @@ app.addEventListener('input', e => {
 });
 app.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
-    const tools = e.target.closest('.user-tools[open]');
+    const tools = e.target.closest('.user-tools[open], .account-menu[open]');
     if (tools) {
       tools.open = false;
       tools.querySelector('summary').focus();
+      e.preventDefault();
       return;
     }
   }
@@ -1667,8 +1682,9 @@ app.addEventListener('keydown', e => {
   e.target.closest('.option-editor').querySelector('button').click();
 });
 app.addEventListener('click', async e => {
-  const tools = app.querySelector('.user-tools[open]');
-  if (tools && !tools.contains(e.target)) tools.open = false;
+  for (const menu of app.querySelectorAll('.user-tools[open], .account-menu[open]')) {
+    if (!menu.contains(e.target)) menu.open = false;
+  }
   const target = e.target.closest('button[data-action]')
     ?? (window.getSelection()?.isCollapsed ? e.target.closest('.request-row')?.querySelector('[data-action="record"]') : null);
   if (!target || busy) return;
@@ -1709,7 +1725,13 @@ app.addEventListener('click', async e => {
       heading.focus({ preventScroll: true });
     }
     window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  } else if (action === 'profile' && accountUser && screen !== 'profile') {
+  } else if (action === 'profile' && accountUser) {
+    if (screen === 'profile') {
+      const menu = target.closest('.account-menu');
+      menu.open = false;
+      menu.querySelector('summary').focus();
+      return;
+    }
     profileReturn = { mode: screen, id: detail?.row.id, page, filter, inboxStatus, search, scroll: window.scrollY };
     openProfile();
   } else if (action === 'close-profile') {
@@ -1728,7 +1750,7 @@ app.addEventListener('click', async e => {
     }
     if (revision === routeRevision) {
       window.scrollTo(0, previous?.scroll ?? 0);
-      app.querySelector('[data-action="profile"]')?.focus({ preventScroll: true });
+      app.querySelector('.account-menu summary')?.focus({ preventScroll: true });
     }
   } else if (action === 'add-request-option') {
     await saveRequestOption(target);
