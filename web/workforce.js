@@ -134,15 +134,15 @@ export function workforceControls({ escape, icon, button, backButton, submitButt
       </section>` : ''}`;
   }
 
-  function accounts(data, requesters = [], superAdmin = false) {
+  function accounts(data, requesters, { addAgencyAccount, addRequester }) {
     const accounts = [...data.accounts, ...requesters.map(account => ({
       ...account, branches: account.branch_ids ?? [], requester: true,
     }))].sort((a, b) => a.name.localeCompare(b.name));
     const branchNames = new Map(branches(data));
     return `<section class="panel agency-user-list" aria-label="Agency user accounts">
       <header class="workforce-panel-header"><h2>${icon('building')}Agency users</h2>
-      <div class="actions">${superAdmin ? button('new-agency-requester','Add agency requester','secondary','plus') : ''}
-      ${button('workforce-account','Add agency account','primary','plus')}</div></header>
+      <div class="actions">${addRequester ? button('new-agency-requester','Add agency requester','secondary','plus') : ''}
+      ${addAgencyAccount ? button('workforce-account','Add agency account','primary','plus') : ''}</div></header>
       ${list(accounts.map(account => `<li><div class="agency-account-identity"><span class="avatar user-avatar" aria-hidden="true">${icon('person')}</span>
       <div><strong>${escape(account.name)}</strong><p class="muted small">${escape(account.email)}</p>
       <p class="muted small">${escape(roles[account.role])} · ${escape(account.branches.map(id => branchNames.get(id) ?? id).join(', ') || 'No branches')}</p></div></div>
