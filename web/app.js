@@ -247,7 +247,7 @@ function renderFrame(content) {
     : screen === 'drafts' ? 'requests' : screen === 'workforce-request' ? 'workforce' : screen === 'agency-users' ? 'admin' : screen;
   const nav = (name, label, glyph) => `<button data-action="${name}" ${section === name ? 'aria-current="page"' : ''}
     ${name === 'inbox' && !person.agency ? 'aria-describedby="pending-approval-summary"' : ''}><span class="nav-icon">${icon(glyph)}</span><span>${label}</span>
-    ${name === 'inbox' ? '<span id="pending-approval-count" class="pending-count" aria-hidden="true" hidden></span>' : ''}
+    ${name === 'inbox' && !person.agency ? '<span id="pending-approval-count" class="pending-count" aria-hidden="true" hidden></span>' : ''}
     ${name === 'inbox' && person.role === 'employee' ? '<span id="pending-agency-count" class="pending-count agency-unread-count" aria-hidden="true" hidden></span>' : ''}
   </button>`;
   app.innerHTML = `<div class="frame"><aside class="sidebar">${appTitle}
