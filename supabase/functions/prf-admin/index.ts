@@ -107,9 +107,12 @@ Deno.serve(async (req: Request) => {
   }
 
   const action = values.action ?? 'create';
+  if (!superAdmin && action === 'create' && ['coordinator', 'agency_supervisor'].includes(values.role)) {
+    return reply({ error: 'Only Super Admin can create agency requester accounts.' }, 403);
+  }
   if (!superAdmin && (!['create','save'].includes(action) || !['employee','coordinator','agency_supervisor'].includes(values.role)
     || !Array.isArray(values.branch_ids) || values.can_manage_scpa_users !== undefined || values.can_override_approval === true)) {
-    return reply({ error: 'You can create and edit Officer/Agent and Coordinator profiles in your assigned branches.' }, 403);
+    return reply({ error: 'This account or action is outside your management scope.' }, 403);
   }
   if (action === 'list-prf-records' || action === 'delete-prf-records') {
     const startOn = values.start_on ?? null;
@@ -215,7 +218,7 @@ Deno.serve(async (req: Request) => {
 
   const email = text(values.email).toLowerCase();
   const name = text(values.name);
-  const branchIds = Array.isArray(values.branch_ids) ? [...new Set(values.branch_ids.map(text))] : null;
+  const branchIds = Array.isArray(values.branch_ids) ? [...new Set<string>(values.branch_ids.map(text))] : null;
   if (values.branch_ids !== undefined && (!branchIds?.length || branchIds.some(id => !id || id.length > 100))) {
     return reply({ error: 'Choose at least one branch.' }, 400);
   }

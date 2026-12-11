@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.prf-agency]
 verify_jwt = false
+
+[functions.prf-account-view]
+verify_jwt = false

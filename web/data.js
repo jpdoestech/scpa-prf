@@ -1,8 +1,9 @@
+import { accountViewFetch } from './account-view.js';
 import { createClient } from '@supabase/supabase-js';
 import { canDecide, canEditRequest, skippedApproval } from './model.js';
 
 export const config = __PUBLIC_CONFIG__;
-export const supabase = config.demo ? null : createClient(config.url, config.key);
+export const supabase = config.demo ? null : createClient(config.url, config.key, { global: { fetch: accountViewFetch } });
 export const pageSize = 10;
 const demoPeople = {
   employee: { id: 'demo-employee', name: 'Mika Reyes', branch: 'Metro Manila', approver: true, role: 'employee' },

@@ -1,3 +1,4 @@
+import { accountViewCommand, currentAccountView, setAccountView } from './account-view.js';
 import {
   config, supabase, context, adminAccounts, dashboard, pendingApprovals, record, requestOptions, unreadAgencyRequests, markAgencyRequestRead, saveOfficerAutoApproval,
   optionDirectory, editRequestOption, addRequestOption, submit, decide, listDrafts, readDraft, saveDraft, deleteDraft, submitDraft, setDemoRole, currentDemoRole,
@@ -58,6 +59,9 @@ const initials = name => name.trim().split(/\s+/).slice(0, 2).map(part => part[0
 
 let person;
 let accountUser;
+let accountViewTimer;
+const inReadMode = () => currentAccountView()?.mode === 'read';
+const viewedRoleName = role => ({ agency_admin: 'Agency Admin', agency_staff: 'Agency Staff' }[role] ?? roleLabels[role] ?? role);
 let avatarUrl;
 let profileReturn;
 let screen = 'requests';
@@ -266,13 +270,22 @@ function renderFrame(content) {
         <span class="account-name" data-own-name>${escape(person.name)}</span>${icon('next')}</summary>
         <div class="account-menu-panel">
           <p class="account-full-name" data-own-name>${escape(person.name)}</p>
-          ${button('profile', 'My account', 'secondary', 'person', screen === 'profile' ? 'aria-current="page"' : '')}
+          ${currentAccountView() ? '' : button('profile', 'My account', 'secondary', 'person', screen === 'profile' ? 'aria-current="page"' : '')}
+          ${person.superAdmin ? button('account-view-start', 'Use another account', 'secondary', 'users', 'aria-haspopup="dialog"') : ''}
           ${button('settings', 'Settings', 'secondary', 'sliders', 'aria-haspopup="dialog"')}
         </div>
       </details>
         ${button('signout', '', 'secondary signout', 'exit', 'aria-label="Sign out" title="Sign out"')}`}
     </div></header>
-  </aside><div class="page" data-density="${compact ? 'compact' : 'comfortable'}">
+  </aside><div class="page${inReadMode() ? ' account-view-read' : ''}" data-density="${compact ? 'compact' : 'comfortable'}">
+    ${currentAccountView() ? `<section class="account-view-banner" aria-label="Account view">
+      <div><strong>${currentAccountView().mode === 'edit' ? 'Editing as' : 'Viewing as'} ${escape(person.name)}</strong>
+        <span>${escape(viewedRoleName(person.role))} · ${inReadMode() ? 'Read mode' : 'Edit mode'}</span></div>
+      <div class="actions">
+        ${button('account-view-mode', inReadMode() ? 'Switch to Edit mode' : 'Switch to Read mode', 'secondary', inReadMode() ? 'edit' : 'lock')}
+        ${button('account-view-stop', 'Exit account view', 'secondary', 'close')}
+      </div>
+    </section>` : ''}
     ${content}
   </div></div>`;
   syncScrollControls();
@@ -361,13 +374,13 @@ async function openSettings(trigger) {
   const result = await optionDialog('Settings', `<div class="profile-settings">
     <p id="option-dialog-description">Choose how closely list rows are spaced in this browser.</p>
     <h3 id="list-density-heading">List density</h3>${densityControl()}
-    ${person.role === 'employee' ? `<label class="branch-check"><input type="checkbox" name="officer-auto-approval" ${person.officerAutoApprove ? 'checked' : ''}>
+    ${person.role === 'employee' && !inReadMode() ? `<label class="branch-check"><input type="checkbox" name="officer-auto-approval" ${person.officerAutoApprove ? 'checked' : ''}>
       <span><strong>Auto-approve Officer/Agent review</strong><small>Applies to future submissions that name you. Supervisor and HRD review still follow.</small></span></label>` : ''}</div>
     ${optionDialogFooter('apply', 'Apply', 'check')}`, launcher,
     { compact: true, alert: false, save: async form => {
       const settings = new FormData(form);
       const enabled = settings.has('officer-auto-approval');
-      if (person.role === 'employee' && enabled !== Boolean(person.officerAutoApprove)) {
+      if (!inReadMode() && person.role === 'employee' && enabled !== Boolean(person.officerAutoApprove)) {
         await saveOfficerAutoApproval(enabled);
         person.officerAutoApprove = enabled;
       }
@@ -392,7 +405,7 @@ function pagination() {
 
 const showMyRequests = () => Boolean(person && !person.agency
   && (!['supervisor', 'hrd'].includes(person.role) || person.canCreateRequest === true));
-const canStartRequest = () => showMyRequests() && !person.adminOnly;
+const canStartRequest = () => showMyRequests() && !person.adminOnly && !inReadMode();
 const allowedRequestList = mode => mode === 'requests' && !showMyRequests() ? 'inbox' : mode;
 const requestListTitle = () => person.agency ? 'Requests' : screen === 'inbox' ? 'Approval inbox' : 'My requests';
 const requestBackLabel = origin => origin === 'inbox' && !person.agency ? 'Back to approval inbox' : 'Back to requests';
@@ -680,7 +693,7 @@ function renderAccountForm(account, approvers, branches, branchField, creatingAg
           </label>
           <label class="branch-check approval-override-control wide" data-approver-permission ${['supervisor','hrd'].includes(current.role) ? '' : 'hidden'}>
             <input type="checkbox" name="can_manage_scpa_users" ${current.can_manage_scpa_users ? 'checked' : ''}>
-            <span><strong>Allow client user management</strong><small>Can create, edit, and deactivate Officer/Agent and agency requester accounts within assigned branches.</small></span>
+            <span><strong>Allow client user management</strong><small>Can create Officer/Agent accounts and manage existing Officer/Agent and agency requester accounts within assigned branches.</small></span>
           </label>` : ''}
           <div data-officer-code ${current.role === 'employee' ? '' : 'hidden'}>
             ${field('officer-code', 'Officer/Agent code', `<input name="officer_code" value="${escape(current.officer_code ?? '')}" maxlength="16" pattern="[A-Za-z0-9]+"
@@ -824,7 +837,7 @@ async function openAdmin(view = '', message = '', focusTab = false) {
       renderFrame(renderEmployeeBranches(account, branches));
     } else if (view === 'new-branch' && person.superAdmin) {
       renderFrame(renderBranchForm());
-    } else if ((['new', 'new-agency-requester'].includes(view) && canManageScpaUsers()) || account) {
+    } else if ((view === 'new' && canManageScpaUsers()) || (view === 'new-agency-requester' && person.superAdmin) || account) {
       renderFrame(renderAccountForm(account, approvers, branches, hasBranchDirectory ? 'branch_id' : 'branch', view === 'new-agency-requester'));
       updateCoordinatorProfile(document.getElementById('admin-form'));
     } else {
@@ -1178,9 +1191,9 @@ function detailView() {
       </ul></dd></div>`
     : fieldEntry('Detailed work assignment', remarks[0], true);
   const next = nextActor(r);
-  const decision = !person.agency && canDecide(r, person.id);
-  const skipped = !person.agency && person.canOverrideApproval ? skippedApproval(r, person.id) : '';
-  const mayEdit = !person.agency && canEditRequest(r, person.id);
+  const decision = !inReadMode() && !person.agency && canDecide(r, person.id);
+  const skipped = !inReadMode() && !person.agency && person.canOverrideApproval ? skippedApproval(r, person.id) : '';
+  const mayEdit = !inReadMode() && !person.agency && canEditRequest(r, person.id);
   const latestEdit = events.findLast(event => event.action === 'edited' || event.action === 'resubmitted');
   const latestChanges = latestEdit ? correctionHistory(latestEdit) : [];
   const reviewChanges = latestEdit ? `<details class="review-change-summary" open>
@@ -1265,7 +1278,7 @@ async function openRecord(id, origin = screenOrigin, message = '') {
     const next = await record(id);
     if (token !== routeRevision) return;
     detail = next;
-    if (person.role === 'employee') {
+    if (!inReadMode() && person.role === 'employee') {
       void markAgencyRequestRead(next.row, person.id).then(changed => {
         if (changed) void refreshApprovalCount(true);
       }).catch(() => {});
@@ -1425,6 +1438,7 @@ function optionDialog(title, content, launcher, { sheet = false, compact = false
       resolve(action ? { action, value } : null);
     }, { once: true });
     document.body.append(dialog);
+    enhanceSelects(dialog);
     fit();
     viewport?.addEventListener('resize', fit);
     viewport?.addEventListener('scroll', fit);
@@ -1632,7 +1646,7 @@ async function openAgencyUsers({ focusTab = false, savedId, message = '' } = {})
     if (clientDirectory) adminDirectory = clientDirectory;
     const requesters = clientDirectory?.accounts.filter(account => agencyRequester(account.role)) ?? [];
     panel.innerHTML = workforce.accounts(directory ?? { accounts: [], branches: clientDirectory.branches }, requesters, {
-      addAgencyAccount: canManageAgencyUsers(), addRequester: canManageScpaUsers(),
+      addAgencyAccount: canManageAgencyUsers(), addRequester: person.superAdmin,
     });
     if (savedId !== undefined) [...panel.querySelectorAll('[data-action="workforce-account"]')]
       .find(item => item.dataset.id === savedId)?.focus({ preventScroll: true });
@@ -1682,6 +1696,82 @@ async function handleWorkforceAction(target) {
   }
 }
 
+// Drop cached records and in-flight results before applying another account's access.
+async function restartAccountView() {
+  app.setAttribute('aria-busy', 'true');
+  app.innerHTML = '<p class="loading" role="status">Loading account…</p>';
+  ++routeRevision;
+  ++listRevision;
+  clearTimeout(searchTimer);
+  resetApprovalCount();
+  requestListReturn = profileReturn = optionOrigin = null;
+  detail = edit = draft = null;
+  fromDrafts = requestDirty = adminDirty = agencyAccountOrigin = false;
+  managedAccounts = [];
+  adminDirectory = workforceData = workforceRequest = agencyAccountsDirectory = null;
+  adminSearch = adminRole = adminLauncher = workforceSearch = '';
+  adminListPosition = 0;
+  setProfilePhoto(null);
+  await start();
+}
+
+async function openAccountView(trigger) {
+  const menu = trigger.closest('.account-menu');
+  const launcher = menu?.querySelector('summary') ?? trigger;
+  if (menu) menu.open = false;
+  const [directory, agency] = await Promise.all([adminAccounts(), agencyUserDirectory()]);
+  const choices = [...directory.accounts.filter(account => account.active && !account.superAdmin && account.id !== person.id),
+    ...agency.accounts.filter(account => account.active && account.id !== person.id)]
+    .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
+  if (!choices.length) return popupNotice('No active accounts are available.');
+  const selected = await optionDialog('Use another account', `
+    <p id="option-dialog-description">Account view starts in Read mode and ends after 15 minutes.</p>
+    ${field('account-view-target', 'Account', `<select name="target" data-search-select required>
+      <option value="">Choose an account</option>${choices.map(account => `<option value="${escape(account.id)}">
+        ${escape(account.name || account.email)} · ${escape(viewedRoleName(account.role))}${account.name ? ` · ${escape(account.email)}` : ''}
+      </option>`).join('')}</select>`)}
+    ${optionDialogFooter('open', 'Open in Read mode', 'open')}`, launcher, {
+    save: form => accountViewCommand(supabase, config, { action: 'start', target: form.elements.target.value }),
+  });
+  if (!selected) return;
+  setAccountView(selected.value);
+  clearTimeout(accountViewTimer);
+  accountViewTimer = setTimeout(() => {
+    const mode = app.querySelector('[data-action="account-view-mode"]');
+    if (mode) mode.disabled = true;
+    popupNotice('Account view expired. Exit account view to return to Super Admin.', true);
+  }, Math.max(0, Date.parse(selected.value.expiresAt) - Date.now()));
+  await restartAccountView();
+}
+
+async function switchAccountViewMode(trigger) {
+  const session = currentAccountView();
+  if (!session) return;
+  const mode = session.mode === 'read' ? 'edit' : 'read';
+  const confirmed = await confirmTransaction({
+    title: mode === 'edit' ? 'Switch to Edit mode?' : 'Switch to Read mode?',
+    message: mode === 'edit' ? 'Actions will update live records under this account and will be audited.'
+      : 'This will discard unsaved changes and make this account view read-only.',
+    label: mode === 'edit' ? 'Enable Edit mode' : 'Enable Read mode',
+  }, trigger, () => accountViewCommand(supabase, config, { action: 'mode', id: session.id, mode }));
+  if (!confirmed) return;
+  setAccountView({ ...session, mode });
+  await restartAccountView();
+}
+
+async function stopAccountView(trigger) {
+  const session = currentAccountView();
+  if (!session) return;
+  const confirmed = await confirmTransaction({
+    title: 'Exit account view?', message: 'Return to your Super Admin account. Unsaved changes will be discarded.',
+    label: 'Exit account view',
+  }, trigger, () => accountViewCommand(supabase, config, { action: 'stop', id: session.id }));
+  if (!confirmed) return;
+  clearTimeout(accountViewTimer);
+  setAccountView(null);
+  await restartAccountView();
+}
+
 async function start() {
   if (supabase) {
     const { data, error } = await supabase.auth.getSession();
@@ -1692,12 +1782,13 @@ async function start() {
   }
   try {
     const profile = await context();
-    const user = supabase ? (await supabase.auth.getUser()).data.user : null;
+    const signedIn = supabase ? (await supabase.auth.getUser()).data.user : null;
+    const user = currentAccountView()?.account ?? signedIn;
     accountUser = user;
-    const superAdmin = Boolean(user?.email_confirmed_at && user.app_metadata.prf_super_admin === true);
+    const superAdmin = !currentAccountView() && Boolean(user?.email_confirmed_at && user.app_metadata.prf_super_admin === true);
     person = profile ? { ...profile, superAdmin, name: profile.adminOnly ? adminDisplayName() : profile.name } : superAdmin
       ? { id: user.id, name: adminDisplayName(), superAdmin, adminOnly: true } : null;
-    if (!person && user?.app_metadata.prf_agency_account === true) {
+    if (!person && (currentAccountView() || user?.app_metadata.prf_agency_account === true)) {
       const agency = await agencyContext();
       if (agency) person = { ...agency, name: user.user_metadata?.prf_display_name || agency.name };
     }
@@ -1708,9 +1799,9 @@ async function start() {
     void refreshApprovalCount();
     if (person.adminOnly) return openAdmin();
     const id = new URL(location.href).searchParams.get('request');
-    if (id && /^[0-9a-f-]{36}$/i.test(id)) await openRecord(id, 'requests');
+    if (id && !currentAccountView() && /^[0-9a-f-]{36}$/i.test(id)) await openRecord(id, 'requests');
     else if (person.superAdmin) await openAdmin();
-    else await goList();
+    else await goList(currentAccountView() && person.approver && ['supervisor', 'hrd'].includes(person.role) ? 'inbox' : 'requests');
   } catch (err) {
     renderLogin(err.message, true);
   }
@@ -1893,9 +1984,15 @@ app.addEventListener('click', async e => {
     heading?.focus({ preventScroll: true });
   } else if (action === 'request-filters') {
     target.setAttribute('aria-expanded', String(target.getAttribute('aria-expanded') !== 'true'));
+  } else if (['account-view-start', 'account-view-mode', 'account-view-stop'].includes(action)) {
+    try {
+      if (action === 'account-view-start' && person.superAdmin) await openAccountView(target);
+      else if (action === 'account-view-mode') await switchAccountViewMode(target);
+      else if (action === 'account-view-stop') await stopAccountView(target);
+    } catch (error) { popupNotice(error.message, true); }
   } else if (action === 'settings') {
     await openSettings(target);
-  } else if (action === 'profile' && accountUser) {
+  } else if (action === 'profile' && accountUser && !currentAccountView()) {
     if (screen === 'profile') {
       const menu = target.closest('.account-menu');
       menu.open = false;
@@ -1957,7 +2054,7 @@ app.addEventListener('click', async e => {
   } else if (action === 'edit-option') {
     const row = target.closest('.option-entry').dataset;
     await manageOption(target, { id: row.id, name: row.name, active: row.active === 'true' });
-  } else if (action === 'new-agency-requester' && canManageScpaUsers()) {
+  } else if (action === 'new-agency-requester' && person.superAdmin) {
     agencyAccountOrigin = true;
     await openAdmin('new-agency-requester');
   } else if (action === 'new-user' && canManageScpaUsers()) {
@@ -2117,6 +2214,12 @@ app.addEventListener('click', async e => {
         ? 'You will sign out on this device and lose your unsaved changes.'
         : 'This will end your session on this device.',
     }, target, async () => {
+      const view = currentAccountView();
+      if (view) {
+        await accountViewCommand(supabase, config, { action: 'stop', id: view.id }).catch(() => {});
+        clearTimeout(accountViewTimer);
+        setAccountView(null);
+      }
       const { error } = await supabase.auth.signOut({ scope: 'local' });
       if (error) throw error;
     });
@@ -2336,6 +2439,7 @@ app.addEventListener('submit', async event => {
   event.preventDefault();
   if (busy) return;
   const form = event.target;
+  if (inReadMode() || (currentAccountView() && form.id.startsWith('profile-'))) return;
   const formData = new FormData(form);
   const values = requestFormValues(formData, form);
   if (form.id === 'prf-record-filter' && person?.superAdmin) {

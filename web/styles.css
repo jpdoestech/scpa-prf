@@ -896,3 +896,10 @@ textarea{resize:vertical}
   .nav .pending-count:not([hidden]) + .agency-unread-count{left:auto;right:calc(50% + .38rem)}
   .agency-user-list .workforce-panel-header .actions{width:100%}
 }
+
+.account-view-banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.65rem;margin-bottom:1rem;padding:.7rem .85rem;border:1px solid var(--line);border-radius:var(--panel-radius);background:var(--surface-subtle)}
+.account-view-banner strong,.account-view-banner span{display:block}
+.account-view-banner span{color:var(--muted);font-size:.79rem}
+.account-view-banner .actions{display:flex;flex-wrap:wrap;gap:.4rem}
+.account-view-banner .button{white-space:nowrap}
+.account-view-read :is([data-mutation],[data-action="revise"],[data-action="new-user"],[data-action="new-agency-requester"],[data-action="workforce-account"]:not([data-id]),[data-action="edit-option"],[data-action="delete-draft"],[data-action="delete-user"],[data-action="workforce-deploy"],[data-action="workforce-add"],[data-action="workforce-edit"],[data-action="workforce-import"],[data-action="workforce-legacy"],[data-action="workforce-candidate"],[data-action="workforce-remove-candidate"],[data-action="workforce-change"],[data-action="workforce-status"]){display:none}

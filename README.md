@@ -52,7 +52,7 @@ Use the shared `data-search-select` control for searchable directories. Choosing
 ## Agency staffing and employee history
 
 - The client super admin opens **Users → Agency users** to create Agency Admins and assign branches. Agency Admins can create and manage Agency Staff with branches in their scope.
-- In **Users → Client users**, the Super Admin can enable **Allow client user management** for an individual Supervisor or HRD approver. They can then create, edit, and deactivate Officer/Agent and agency requester accounts whose branches are within their own scope.
+- In **Users → Client users**, the Super Admin can enable **Allow client user management** for an individual Supervisor or HRD approver. They can then create Officer/Agent accounts and manage existing Officer/Agent and agency requester accounts within their own branches. Only Super Admin can create Agency Coordinator or Agency Supervisor accounts.
 - **Employees → Employee access** lets the super admin set role defaults and user overrides for employee fields, history, and staffing actions. The birthday field and substitution requests start off for client roles. User overrides replace the selected role defaults within the user's assigned branches.
 - Agency users can add employees or import a CSV in batches of up to 200 records. First and last name are required. Legacy PRF numbers can be stored without a linked request. Activate an employee before deploying them.
 - The staffing queue shows pending PRFs for private pooling and approved PRFs for deployment. Assign employees by slot against the approved headcount. Authorized client users can ask the agency for substitution or relief in **Request details**.
@@ -101,3 +101,7 @@ For GitHub Pages as a second frontend, select **GitHub Actions** in the reposito
 4. Submit a test request, return and resubmit it, then approve with the supervisor and HRD accounts. Check the PRF, timeline, and transaction sheet before inviting the whole company. Recent worker failures appear in `public.delivery_queue.last_error` for the database administrator.
 
 The worker writes each event to a fixed row based on the event ID and retries failed deliveries. A Sheets outage can delay spreadsheet writes while request submissions and approvals continue.
+
+### Super Admin account view
+
+Open the account menu and select **Use another account**. Sessions start in **Read mode** and expire after 15 minutes. Switch to **Edit mode** to use the selected account's workflow permissions. Changes affect live records and follow the selected account's branch and role rules. The request timeline records that account, and the separate account-view audit records the Super Admin, selected account, mode and write operations. **Exit account view** returns to Super Admin. Credentials and personal profile controls stay outside account view.
