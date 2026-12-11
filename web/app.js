@@ -246,13 +246,13 @@ function renderFrame(content) {
   const section = ['detail', 'new'].includes(screen) ? screenOrigin : screen === 'options' ? optionOrigin?.mode
     : screen === 'drafts' ? 'requests' : screen === 'workforce-request' ? 'workforce' : screen === 'agency-users' ? 'admin' : screen;
   const nav = (name, label, glyph) => `<button data-action="${name}" ${section === name ? 'aria-current="page"' : ''}
-    ${name === 'inbox' ? 'aria-describedby="pending-approval-summary"' : ''}><span class="nav-icon">${icon(glyph)}</span><span>${label}</span>
+    ${name === 'inbox' && !person.agency ? 'aria-describedby="pending-approval-summary"' : ''}><span class="nav-icon">${icon(glyph)}</span><span>${label}</span>
     ${name === 'inbox' ? '<span id="pending-approval-count" class="pending-count" aria-hidden="true" hidden></span>' : ''}
     ${name === 'inbox' && person.role === 'employee' ? '<span id="pending-agency-count" class="pending-count agency-unread-count" aria-hidden="true" hidden></span>' : ''}
   </button>`;
   app.innerHTML = `<div class="frame"><aside class="sidebar">${appTitle}
     <nav class="nav" aria-label="Main navigation">${showMyRequests() ? nav('requests', 'My requests', 'list') : ''}
-      ${person.approver || person.superAdmin ? nav('inbox', 'Approval inbox', 'inbox') : ''}
+      ${person.approver || person.superAdmin || person.agency ? nav('inbox', person.agency ? 'Requests' : 'Approval inbox', 'inbox') : ''}
       ${person.superAdmin || person.canManageOptions || canManageAgencyUsers() ? nav('admin', 'Users', 'users') : ''}
       ${canAccessEmployees() ? nav('workforce', 'Employees', 'users') : ''}</nav>
     ${person.approver || person.superAdmin ? '<span id="pending-approval-summary" class="sr-only" role="status"></span>' : ''}
@@ -394,15 +394,17 @@ const showMyRequests = () => Boolean(person && !person.agency
   && (!['supervisor', 'hrd'].includes(person.role) || person.canCreateRequest === true));
 const canStartRequest = () => showMyRequests() && !person.adminOnly;
 const allowedRequestList = mode => mode === 'requests' && !showMyRequests() ? 'inbox' : mode;
+const requestListTitle = () => person.agency ? 'Requests' : screen === 'inbox' ? 'Approval inbox' : 'My requests';
+const requestBackLabel = origin => origin === 'inbox' && !person.agency ? 'Back to approval inbox' : 'Back to requests';
 
 function listView() {
   const inbox = screen === 'inbox';
   renderFrame(`<div class="heading register-heading request-heading${inbox ? ' inbox-heading' : ''}">
-    <h1 tabindex="-1">${inbox ? 'Approval inbox' : 'My requests'}</h1>
+    <h1 tabindex="-1">${requestListTitle()}</h1>
     <div class="actions">${person.canManageOptions ? button('request-options', '<span class="request-options-label">Request options</span>', inbox ? 'secondary inbox-options' : 'secondary', 'sliders', 'aria-label="Request options" title="Request options"') : ''}
       ${inbox || person.adminOnly ? '' : button('drafts', 'Drafts', 'secondary', 'archive')
         + (canStartRequest() ? button('new', '<span class="new-request-label">New request</span>', 'primary new-request-launch', 'plus', 'aria-label="New request" title="New request"') : '')}</div>
-    ${inbox ? '<p class="inbox-count"><strong id="inbox-approval-count"></strong> awaiting review</p>' : ''}
+    ${inbox && !person.agency ? '<p class="inbox-count"><strong id="inbox-approval-count"></strong> awaiting review</p>' : ''}
     ${inbox && person.role === 'employee' ? `<div class="actions">${button('agency-requests', '<span>Agency requests<span data-agency-unread></span></span>', 'secondary', 'list')}</div>` : ''}</div>
     ${person.adminOnly ? `<section class="panel panel-content profile-setup">
       <h2>Set up your staff profile</h2><p>${inbox
@@ -412,17 +414,17 @@ function listView() {
     </section>` : `
     ${inbox ? '' : `<dl class="stats" aria-label="Request summary">${groups.map((label, i) =>
       `<div class="stat"><dt>${label}</dt><dd id="count-${i}">–</dd></div>`).join('')}</dl>`}
-    <section class="panel register ${inbox ? 'register-inbox' : ''}" aria-label="${inbox ? 'Assigned requests' : 'Request history'}">
+    <section class="panel register ${inbox ? 'register-inbox' : ''}" aria-label="${inbox && !person.agency ? 'Assigned requests' : 'Request history'}">
       <header class="panel-header request-toolbar">
       <label class="search">${icon('search')}<input id="search" type="search" maxlength="80" aria-label="Search requests" placeholder="Search requests" value="${escape(search)}"></label>
       ${button('request-filters', 'Filters', 'secondary filter-toggle', 'sliders', 'aria-controls="request-filters" aria-expanded="false"')}
       <div id="request-filters" class="request-filters">
-      ${inbox ? `<select id="filter" aria-label="Approval inbox view">
+      ${inbox ? `${person.agency ? '' : `<select id="filter" aria-label="Approval inbox view">
         <option value="">My review queue</option><option value="assigned" ${filter === 'assigned' ? 'selected' : ''}>All assigned</option>
         ${branchApprover() ? `<option value="all" ${filter === 'all' ? 'selected' : ''}>All branch requests</option>` : ''}
         ${person.role === 'employee' ? `<option value="tagged" ${filter === 'tagged' ? 'selected' : ''}>Agency requests</option>` : ''}
         ${person.canOverrideApproval ? `<option value="override" ${filter === 'override' ? 'selected' : ''}>Can override</option>` : ''}
-      </select><select id="inbox-status" aria-label="Approval inbox status">
+      </select>`}<select id="inbox-status" aria-label="${person.agency ? 'Request status' : 'Approval inbox status'}">
         <option value="">All statuses</option>${Object.entries(statusOptions).map(([value, label]) =>
           `<option value="${value}" ${value === inboxStatus ? 'selected' : ''}>${label}</option>`).join('')}
       </select>` : `<select id="filter" aria-label="Filter by status">${Object.entries({ '': 'All statuses', active: 'In review', ...statusOptions }).map(([v, l]) =>
@@ -449,13 +451,13 @@ function renderList() {
   footer.querySelector('[data-action="previous"]').disabled = page === 0;
   footer.querySelector('[data-action="next"]').disabled = start + result.rows.length >= result.total;
   if (!result.rows.length) {
-    target.innerHTML = `<p class="empty">${search || inboxStatus || (filter && filter !== 'assigned') ? 'No requests match these filters.' :
-      screen === 'inbox' ? (filter === 'assigned' ? 'No requests are assigned to you.' : 'No requests are waiting for your decision.') : 'You haven’t submitted a request yet.'}</p>`;
+    target.innerHTML = `<p class="empty">${search || inboxStatus || (!person.agency && filter && filter !== 'assigned') ? 'No requests match these filters.' :
+      person.agency ? 'No requests in your assigned branches.' : screen === 'inbox' ? (filter === 'assigned' ? 'No requests are assigned to you.' : 'No requests are waiting for your decision.') : 'You haven’t submitted a request yet.'}</p>`;
     return;
   }
   const inbox = screen === 'inbox';
   const action = inbox && ['', 'override'].includes(filter) ? 'Review' : 'Open';
-  target.innerHTML = `<table class="data-table request-table request-table-with-submitted${inbox ? ' inbox-table' : ''}" role="table" aria-label="${inbox ? 'Approval inbox' : 'My requests'}">
+  target.innerHTML = `<table class="data-table request-table request-table-with-submitted${inbox ? ' inbox-table' : ''}" role="table" aria-label="${requestListTitle()}">
     <thead role="rowgroup"><tr role="row">${inbox ? '' : '<th scope="col" role="columnheader">PRF number</th>'}
       <th scope="col" role="columnheader">Position / ${inbox ? 'requester' : 'assigned area'}</th>
       ${inbox ? '<th scope="col" role="columnheader">Branch</th>' : ''}
@@ -507,7 +509,7 @@ async function goList(mode = 'requests', restore = false) {
   const previous = restore && requestListReturn?.mode === mode ? requestListReturn : null;
   requestListReturn = null;
   page = previous?.page ?? 0;
-  filter = previous?.filter ?? '';
+  filter = previous?.filter ?? (person.agency ? 'all' : '');
   inboxStatus = previous?.inboxStatus ?? '';
   search = previous?.search ?? '';
   detail = null;
@@ -1176,9 +1178,9 @@ function detailView() {
       </ul></dd></div>`
     : fieldEntry('Detailed work assignment', remarks[0], true);
   const next = nextActor(r);
-  const decision = canDecide(r, person.id);
-  const skipped = person.canOverrideApproval ? skippedApproval(r, person.id) : '';
-  const mayEdit = canEditRequest(r, person.id);
+  const decision = !person.agency && canDecide(r, person.id);
+  const skipped = !person.agency && person.canOverrideApproval ? skippedApproval(r, person.id) : '';
+  const mayEdit = !person.agency && canEditRequest(r, person.id);
   const latestEdit = events.findLast(event => event.action === 'edited' || event.action === 'resubmitted');
   const latestChanges = latestEdit ? correctionHistory(latestEdit) : [];
   const reviewChanges = latestEdit ? `<details class="review-change-summary" open>
@@ -1191,14 +1193,14 @@ function detailView() {
     fieldEntry('Supervisor approved', approvalTime(r.supervisor_at)) +
     fieldEntry(r.hrd_submission_auto_approved ? 'Automatically approved' : 'HRD approved', approvalTime(r.hrd_at));
   renderFrame(`<div class="heading request-detail-toolbar">
-      ${backButton('back', screenOrigin === 'inbox' ? 'Back to approval inbox' : 'Back to requests')}</div>
+      ${backButton('back', requestBackLabel(screenOrigin))}</div>
     <div class="heading request-detail-heading"><div class="request-detail-summary"><p class="record-number">${escape(prfNumber(r))}</p><h1 tabindex="-1">${escape(f.position)}</h1>
       <div class="status-line">${badge(r.status)}${next ? `<span class="muted small">Next action by ${escape(next)}</span>` : ''}</div></div>
       <div class="actions request-detail-actions">
       ${decision || skipped ? button('review-section', 'Review request', 'primary', 'check') : ''}
       ${mayEdit ? button('revise', r.status === 'returned' ? 'Revise request' : 'Edit request', 'primary', 'edit') : ''}
       ${button('timeline-section', 'View timeline', 'secondary', 'clock')}
-      ${button('export', '<span class="detail-export-label">Print/Export PRF</span>', 'secondary detail-export', 'print', 'data-mutation aria-label="Print/Export PRF" title="Print/Export PRF"')}</div>
+      ${person.agency ? '' : button('export', '<span class="detail-export-label">Print/Export PRF</span>', 'secondary detail-export', 'print', 'data-mutation aria-label="Print/Export PRF" title="Print/Export PRF"')}</div>
     </div>
     <div class="detail-layout">
       <section class="panel request-panel" aria-labelledby="request-details-heading"><h2 id="request-details-heading">${icon('list')}Request details</h2>
@@ -1244,7 +1246,7 @@ function detailView() {
           ${changes.length ? requestChangeComparison(changes) : ''}</div></li>`;
       }).join('')}</ol>` : '<p class="muted small">No timeline events yet.</p>'}</div></section>
       </div>
-    </div>${canAccessEmployees() ? '<div id="request-staffing" class="workforce-stack"></div>' : ''}`);
+    </div>${!person.agency && canAccessEmployees() ? '<div id="request-staffing" class="workforce-stack"></div>' : ''}`);
 }
 
 let screenOrigin = 'requests';
@@ -1276,7 +1278,7 @@ async function openRecord(id, origin = screenOrigin, message = '') {
     popupNotice(message);
   } catch (err) {
     if (token !== routeRevision) return;
-    renderFrame(`${backButton('back', origin === 'inbox' ? 'Back to approval inbox' : 'Back to requests')}<h1>Request unavailable</h1>`);
+    renderFrame(`${backButton('back', requestBackLabel(origin))}<h1>Request unavailable</h1>`);
     popupNotice(err.message, true);
   }
 }
@@ -1704,7 +1706,6 @@ async function start() {
       if (photo && accountUser?.id === user.id && !avatarUrl) setProfilePhoto(photo);
     }).catch(() => { /* Initials stay visible if the photo cannot be loaded. */ });
     void refreshApprovalCount();
-    if (person.agency) return openWorkforce();
     if (person.adminOnly) return openAdmin();
     const id = new URL(location.href).searchParams.get('request');
     if (id && /^[0-9a-f-]{36}$/i.test(id)) await openRecord(id, 'requests');
@@ -1911,7 +1912,7 @@ app.addEventListener('click', async e => {
     else if (previous?.mode === 'options') await openRequestOptions();
     else if (previous?.mode === 'workforce-request') await openWorkforce(workforceRequest?.request.id);
     else if (previous?.mode === 'agency-users') await openAgencyUsers();
-    else if (previous?.mode === 'workforce' || person.agency) await openWorkforce();
+    else if (previous?.mode === 'workforce') await openWorkforce();
     else if (previous?.mode === 'admin' || person.adminOnly) await openAdmin();
     else {
       requestListReturn = previous;
@@ -2042,7 +2043,7 @@ app.addEventListener('click', async e => {
     adminDirectory = null;
     await openAdmin(id);
   } else if (action === 'requests' || action === 'inbox') {
-    if (action === 'requests' || person?.approver || person?.superAdmin) await goList(action);
+    if (action === 'requests' || person?.approver || person?.superAdmin || person?.agency) await goList(action);
   } else if (action === 'retry-list') {
     popupNotice();
     await refreshList();
