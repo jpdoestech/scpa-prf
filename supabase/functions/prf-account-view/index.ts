@@ -140,8 +140,10 @@ Deno.serve(async request => {
       return reply({ closed: true });
     }
 
-    if (!await targetIsActive(active.target_id)) return error('The selected account is no longer active.', 410);
-    const target = await service.auth.admin.getUserById(active.target_id);
+    const [isActive, target] = await Promise.all([
+      targetIsActive(active.target_id), service.auth.admin.getUserById(active.target_id),
+    ]);
+    if (!isActive) return error('The selected account is no longer active.', 410);
     const targetUser = target.data.user;
     if (target.error || !targetUser?.email_confirmed_at || targetUser.app_metadata.prf_super_admin === true ||
       isBanned(targetUser)) {
@@ -191,7 +193,7 @@ Deno.serve(async request => {
       const value = request.headers.get('x-prf-upstream-' + name);
       if (value) forwarded.set(name, value);
     }
-    const upstream = await fetch(upstreamUrl, { method, headers: forwarded, body, redirect: 'error' });
+    const upstream = await fetch(upstreamUrl, { method, headers: forwarded, body, redirect: 'error', signal: request.signal });
     if (auditId !== undefined) {
       const result = await service.from('prf_account_view_events').update({ response_status: upstream.status }).eq('id', auditId);
       if (result.error) console.error('Account view audit outcome unavailable', auditId, upstream.status);

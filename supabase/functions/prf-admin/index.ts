@@ -55,14 +55,17 @@ Deno.serve(async (req: Request) => {
         page = data.nextPage;
         continue;
       }
-      const { data: profiles, error: profileError } = await db.from('staff')
-        .select('id,name,account_role,agency_supervisor,officer_code,active,branch_id,supervisor_override,hrd_override,supervisor_overrides,hrd_overrides,can_override_approval,can_manage_scpa_users,require_officer_approval').in('id', ids);
+      const [profilesResult, membershipsResult, delegatesResult] = await Promise.all([
+        db.from('staff')
+          .select('id,name,account_role,agency_supervisor,officer_code,active,branch_id,supervisor_override,hrd_override,supervisor_overrides,hrd_overrides,can_override_approval,can_manage_scpa_users,require_officer_approval').in('id', ids),
+        db.from('staff_branch_memberships').select('staff_id,branch_id').in('staff_id', ids).order('branch_id'),
+        db.from('prf_coordinator_officers').select('coordinator_id,officer_id').in('coordinator_id', ids),
+      ]);
+      const { data: profiles, error: profileError } = profilesResult;
+      const { data: memberships, error: membershipError } = membershipsResult;
+      const { data: delegates, error: delegateError } = delegatesResult;
       if (profileError) return reply({ error: 'Could not load PRF staff profiles.' }, 500);
-      const { data: memberships, error: membershipError } = await db.from('staff_branch_memberships')
-        .select('staff_id,branch_id').in('staff_id', ids).order('branch_id');
       if (membershipError) return reply({ error: 'Could not load branch assignments.' }, 500);
-      const { data: delegates, error: delegateError } = await db.from('prf_coordinator_officers')
-        .select('coordinator_id,officer_id').in('coordinator_id', ids);
       if (delegateError) return reply({ error: 'Could not load Officer/Agent assignments.' }, 500);
       const assignedOfficers = new Map<string, string[]>();
       for (const { coordinator_id, officer_id } of delegates) {

@@ -1,7 +1,7 @@
 const readRpcs = new Set([
   'prf_context', 'prf_agency_context', 'prf_get_approver_request_settings', 'prf_get_print_settings',
   'prf_request_options', 'prf_option_directory', 'prf_employee_directory', 'prf_workforce_view',
-  'prf_agency_user_directory',
+  'prf_agency_user_directory', 'prf_portal_context', 'prf_my_request_summary', 'prf_user_page', 'prf_workforce_page',
 ]);
 const writeRpcs = new Set([
   'prf_edit_request_option', 'prf_add_request_option', 'prf_save_employee_branches', 'prf_set_officer_auto_approval',
