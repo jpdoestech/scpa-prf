@@ -7,6 +7,7 @@ window.visualViewport?.addEventListener('scroll', () => fitOpenMenu?.());
 export function enhanceSelects(root) {
   for (const select of root.querySelectorAll('select[data-search-select]')) {
     const id = `select-search-${++nextId}`;
+    const directory = select.dataset.searchSelect === 'directory';
     const labels = [...select.labels];
     const name = select.getAttribute('aria-label') || labels.map(label => {
       const heading = label.cloneNode(true);
@@ -14,8 +15,9 @@ export function enhanceSelects(root) {
       return heading.textContent.trim();
     }).join(' ');
     const control = document.createElement('div');
-    control.className = 'search-select';
-    control.innerHTML = `<input id="${id}" type="text" role="combobox" aria-autocomplete="list"
+    control.className = directory ? 'search-select search-select-directory is-open' : 'search-select';
+    control.innerHTML = `${directory ? `<svg class="select-directory-icon icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4" stroke-linecap="round"/></svg>` : ''}<input id="${id}" type="${directory ? 'search' : 'text'}" role="combobox" aria-autocomplete="list"
       aria-expanded="false" aria-controls="${id}-list" autocomplete="off" spellcheck="false">
       <span class="select-value" aria-hidden="true"></span>
       <button type="button" class="select-toggle" tabindex="-1" aria-label="Show options">
@@ -44,11 +46,21 @@ export function enhanceSelects(root) {
     select.after(control);
     select.hidden = true;
     controls.set(select, input);
+    if (directory) menu.hidden = false;
 
     let matches = [];
     let active = -1;
 
     function sync() {
+      if (directory) {
+        input.setAttribute('aria-expanded', 'true');
+        input.placeholder = select.options[0].label;
+        for (const [index, item] of [...list.children].entries()) {
+          item.setAttribute('aria-selected', String(matches[index]?.selected ?? false));
+        }
+        if (select.validity.valid) input.removeAttribute('aria-invalid');
+        return;
+      }
       const chosen = Boolean(select.value);
       input.readOnly = chosen;
       input.value = chosen ? select.selectedOptions[0].label : '';
@@ -67,7 +79,12 @@ export function enhanceSelects(root) {
       if (item) {
         item.classList.add('active');
         input.setAttribute('aria-activedescendant', item.id);
-        if (scroll) item.scrollIntoView({ block: 'nearest' });
+        if (scroll && directory) {
+          const bounds = menu.getBoundingClientRect();
+          const row = item.getBoundingClientRect();
+          if (row.top < bounds.top) menu.scrollTop += row.top - bounds.top;
+          else if (row.bottom > bounds.bottom) menu.scrollTop += row.bottom - bounds.bottom;
+        } else if (scroll) item.scrollIntoView({ block: 'nearest' });
       } else {
         input.removeAttribute('aria-activedescendant');
       }
@@ -97,12 +114,21 @@ export function enhanceSelects(root) {
         item.dataset.index = index;
         item.setAttribute('role', 'option');
         item.setAttribute('aria-selected', String(option.selected));
-        item.textContent = option.label;
+        if (directory) {
+          for (const [key, tag] of [['title', 'strong'], ['role', 'span'], ['email', 'small']]) {
+            if (!option.dataset[key]) continue;
+            const text = document.createElement(tag);
+            text.className = `select-directory-${key}`;
+            text.textContent = option.dataset[key];
+            item.append(text);
+          }
+        } else item.textContent = option.label;
         return item;
       }));
       message.textContent = matches.length ? '' : (term ? 'No matching options.' : 'No options available.');
       active = -1;
-      highlight(Math.max(0, matches.findIndex(option => option.selected)));
+      const selected = matches.findIndex(option => option.selected);
+      highlight(directory ? selected : Math.max(0, selected));
       menu.scrollTop = 0;
       if (!term && active > 0) highlight(active, true);
     }
@@ -118,6 +144,11 @@ export function enhanceSelects(root) {
     }
 
     function close() {
+      if (directory) {
+        highlight(-1);
+        sync();
+        return;
+      }
       control.classList.remove('is-open');
       menu.hidden = true;
       if (fitOpenMenu === fitMenu) fitOpenMenu = undefined;
@@ -140,14 +171,16 @@ export function enhanceSelects(root) {
       const option = matches[index];
       if (input.readOnly || !option) return;
       setValue(option.value);
-      clear.focus({ preventScroll: true });
+      const next = directory ? select.form?.querySelector('button[type=submit]') : clear;
+      next?.focus({ preventScroll: true });
     }
 
     sync();
+    if (directory) render();
     input.addEventListener('focus', () => {
       if (select.required) input.setAttribute('aria-required', 'true');
       else input.removeAttribute('aria-required');
-      if (!input.readOnly) input.select();
+      if (!directory && !input.readOnly) input.select();
     });
     input.addEventListener('click', () => {
       if (input.readOnly || !menu.hidden) return;
@@ -156,6 +189,7 @@ export function enhanceSelects(root) {
     });
     input.addEventListener('input', () => {
       if (input.readOnly) return;
+      if (directory && select.value) setValue('');
       open();
       render(input.value);
     });
@@ -170,12 +204,12 @@ export function enhanceSelects(root) {
           const offset = event.key === 'ArrowDown' ? 1 : -1;
           highlight(Math.max(0, Math.min(active + offset, matches.length - 1)), true);
         }
-      } else if (event.key === 'Escape' && !menu.hidden) {
+      } else if (event.key === 'Escape' && !directory && !menu.hidden) {
         event.preventDefault();
         close();
       } else if (event.key === 'Enter' && !menu.hidden) {
         event.preventDefault();
-        choose(active);
+        choose(directory && active < 0 ? 0 : active);
       }
     });
     control.addEventListener('focusout', event => {

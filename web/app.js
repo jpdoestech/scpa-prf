@@ -1333,6 +1333,8 @@ function optionDialog(title, content, launcher, { sheet = false, compact = false
   dialog.innerHTML = `<form method="dialog"><h2 id="${dialogId}-title">${escape(title)}</h2>${content}</form>`;
   const form = dialog.querySelector('form');
   if (form.querySelector('.account-picker-options')) dialog.classList.add('account-picker-dialog');
+  const accountDirectory = form.querySelector('select[data-search-select="directory"]');
+  if (accountDirectory) dialog.classList.add('account-directory-dialog');
   const cancel = dialog.querySelector('[data-action="dismiss-option-dialog"]');
   const editorFields = form.querySelector('.option-editor-fields');
   const formState = () => JSON.stringify([...new FormData(form)]);
@@ -1382,6 +1384,7 @@ function optionDialog(title, content, launcher, { sheet = false, compact = false
     const height = viewport?.height || window.innerHeight;
     dialog.style.setProperty('--option-height', `${height}px`);
     dialog.style.setProperty('--option-center', `${(viewport?.offsetTop ?? 0) + height / 2}px`);
+    if (accountDirectory) dialog.classList.toggle('account-directory-short', height < 360);
     if (editorFields) {
       dialog.classList.toggle('option-editor-short', height < 360);
       const focused = document.activeElement;
@@ -1405,10 +1408,15 @@ function optionDialog(title, content, launcher, { sheet = false, compact = false
   let savedValue;
   if (save) {
     const submit = form.querySelector('button[type="submit"]');
+    const updateAvailability = () => { submit.disabled = saving || Boolean(accountDirectory && !accountDirectory.value); };
+    if (accountDirectory) {
+      accountDirectory.addEventListener('change', updateAvailability);
+      updateAvailability();
+    }
     dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      if (saving || (validate && !validate(form))) return;
+      if (submit.disabled || saving || (validate && !validate(form))) return;
       saving = true;
       try {
         if (confirmation) {
@@ -1423,7 +1431,8 @@ function optionDialog(title, content, launcher, { sheet = false, compact = false
       } catch (err) {
         popupNotice(err.message, true, dialog);
       } finally {
-        saving = submit.disabled = cancel.disabled = false;
+        saving = cancel.disabled = false;
+        updateAvailability();
         form.removeAttribute('aria-busy');
       }
     });
@@ -1728,12 +1737,18 @@ async function openAccountView(trigger) {
     .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
   if (!choices.length) return popupNotice('No active accounts are available.');
   const selected = await optionDialog('Use another account', `
-    <p id="option-dialog-description">Account view starts in Read mode and ends after 15 minutes.</p>
-    ${field('account-view-target', 'Account', `<select name="target" data-search-select required>
-      <option value="">Choose an account</option>${choices.map(account => `<option value="${escape(account.id)}">
-        ${escape(account.name || account.email)} · ${escape(viewedRoleName(account.role))}${account.name ? ` · ${escape(account.email)}` : ''}
-      </option>`).join('')}</select>`)}
+    <p id="option-dialog-description">Starts in Read mode and ends after 15 minutes.</p>
+    <select name="target" aria-label="Search accounts" data-search-select="directory" required>
+      <option value="">Search by name, email, or role</option>${choices.map(account => {
+        const name = account.name || account.email;
+        const role = viewedRoleName(account.role);
+        const email = account.name ? account.email : '';
+        return `<option value="${escape(account.id)}" data-title="${escape(name)}" data-role="${escape(role)}"
+          data-email="${escape(email)}">${escape([name, role, email].filter(Boolean).join(' · '))}</option>`;
+      }).join('')}
+    </select>
     ${optionDialogFooter('open', 'Open in Read mode', 'open')}`, launcher, {
+    alert: false,
     save: form => accountViewCommand(supabase, config, { action: 'start', target: form.elements.target.value }),
   });
   if (!selected) return;
