@@ -20,13 +20,8 @@ await mkdir('dist', { recursive: true });
 for (const name of ['index.html', 'styles.css', 'assets']) {
   await cp(`web/${name}`, `dist/${name}`, { recursive: true });
 }
-if (!demo) {
-  const html = await readFile('dist/index.html', 'utf8');
-  const origin = new URL(url).origin.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
-  await writeFile('dist/index.html', html.replace('<link rel="stylesheet"', `<link rel="preconnect" href="${origin}" crossorigin>
-  <link rel="stylesheet"`));
-}
-await build({
+const { metafile } = await build({
+  metafile: true,
   entryPoints: ['web/app.js'],
   bundle: true,
   minify: true,
@@ -37,3 +32,21 @@ await build({
   chunkNames: 'assets/[name]-[hash]',
   define: { __PUBLIC_CONFIG__: JSON.stringify(demo ? { demo } : { url, key, demo }) },
 });
+
+// Fetch static dependencies with the entry script. Dynamic print and workforce imports remain deferred.
+const startup = new Set();
+function collectStartup(path) {
+  for (const dependency of metafile.outputs[path].imports) {
+    if (dependency.external || dependency.kind !== 'import-statement' || startup.has(dependency.path)) continue;
+    startup.add(dependency.path);
+    collectStartup(dependency.path);
+  }
+}
+collectStartup('dist/app.js');
+const links = [...startup].map(path => `<link rel="modulepreload" href="./${path.slice('dist/'.length)}">`);
+if (!demo) {
+  const origin = new URL(url).origin.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+  links.unshift(`<link rel="preconnect" href="${origin}" crossorigin>`);
+}
+const html = await readFile('dist/index.html', 'utf8');
+await writeFile('dist/index.html', html.replace('<link rel="stylesheet"', `${links.join('\n  ')}\n  <link rel="stylesheet"`));

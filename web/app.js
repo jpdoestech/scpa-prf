@@ -2639,6 +2639,10 @@ app.addEventListener('submit', async event => {
       showLoginError();
       const { error } = await supabase.auth.signInWithPassword({ email, password: values.password });
       if (error) throw error;
+      app.setAttribute('aria-busy', 'true');
+      app.innerHTML = '<p class="loading" role="status">Loading your account…</p>';
+      markBusy(false);
+      started = false;
       await start();
     } else if (form.id === 'profile-name' && accountUser) {
       const name = values.display_name.trim();
