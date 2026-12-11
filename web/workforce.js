@@ -8,7 +8,7 @@ const fields = {
 const permissions = {
   history: 'View employee history', request_change: 'Request substitution or relief',
   onboard: 'Add and edit employees', deploy: 'Deploy employees', status: 'Change employee status',
-  pool: 'Manage private candidate shortlist', share: 'Share employee remarks with SCPA',
+  pool: 'Manage private candidate shortlist', share: 'Share employee remarks with the client',
 };
 const roles = {
   employee: 'Officer/Agent', coordinator: 'Agency Coordinator', agency_supervisor: 'Agency Supervisor', supervisor: 'Supervisor Approver', hrd: 'HRD Approver',
@@ -68,7 +68,7 @@ export function workforceControls({ escape, icon, button, backButton, submitButt
   const branches = data => data.branches.map(({ id, name }) => [id, name]);
   const remarks = canShare => field('workforce-remarks','Remarks', '<textarea name="remarks" maxlength="1000" rows="3"></textarea>')
     + (canShare ? '<p class="muted small">Remarks are Agency only by default.</p>'
-      + check('shared','Share this remark with authorized SCPA users','yes') : '');
+      + check('shared','Share this remark with authorized client users','yes') : '');
   const list = (rows, missing) => rows.length ? `<ul class="workforce-list">${rows.join('')}</ul>` : `<p class="muted">${missing}</p>`;
   const title = label => `<div class="heading"><h1 tabindex="-1">${label}</h1></div>`;
   const save = (label, html, target, callback, buttonLabel = 'Save', mode = 'edit') => {
@@ -188,7 +188,7 @@ export function workforceControls({ escape, icon, button, backButton, submitButt
     const timeline = entries.length ? `<ol class="timeline">${entries.map(item => `<li><strong>${escape(item.event)}</strong>
       <p class="timeline-meta">${[item.effective_on ? optionalDay(item.effective_on) : dateTime(item.recorded_at),item.branch,item.prf_number].filter(Boolean).map(escape).join(' · ')}</p>
       ${item.remarks ? `<p class="timeline-note">${escape(item.remarks)}</p>
-      ${data.can_share ? check('shared_entries','Share this remark with authorized SCPA users',item.id,item.shared) : ''}` : ''}</li>`).join('')}</ol>`
+      ${data.can_share ? check('shared_entries','Share this remark with authorized client users',item.id,item.shared) : ''}` : ''}</li>`).join('')}</ol>`
       : '<p class="muted">No history entries are available.</p>';
     const content = `<div class="workforce-history">${details ? `<dl class="details">${details}</dl>` : ''}
       <h3 class="workforce-history-heading">Activity</h3>${timeline}</div>`;

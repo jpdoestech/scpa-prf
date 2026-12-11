@@ -1,10 +1,10 @@
-# SCPA Personnel Requisition System
+# Client Personnel Requisition System
 
-SCPA Officer/Agent accounts can submit personnel requests from a phone or desktop. Agency Coordinators and Agency Supervisors can submit directly or on behalf of assigned Officer/Agents. Requesters can see the next approver and the dated decision history. The PRF print button fills a SCPA-branded copy of the supplied form for A4 or Letter.
+Client Officer/Agent accounts can submit personnel requests from a phone or desktop. Agency Coordinators and Agency Supervisors can submit directly or on behalf of assigned Officer/Agents. Requesters can see the next approver and the dated decision history. The PRF print button fills a copy of the supplied form for A4 or Letter.
 
 ## Try the sample
 
-Open the packaged `Demo.html` in a modern browser. Use **Demo role** to switch between Officer/Agent, Coordinator, Supervisor, and HRD. Sample activity stays in that browser. The demo has no production connections.
+Open the packaged `Demo.html` in a modern browser. Use **Demo role** to switch between Officer/Agent, Agency Coordinator, Agency Supervisor, Supervisor Approver, and HRD Approver. Sample activity stays in that browser. The demo has no production connections.
 
 From the source checkout, use Node 22 and run:
 
@@ -38,7 +38,7 @@ Use the shared `data-search-select` control for searchable directories. Choosing
 - **Approval inbox → All branch requests** lets Supervisor Approvers and HRD Approvers browse requests in their assigned branches at any stage. Assignment and override permissions still control who can act.
 - Super admins can use **Users → Manage account → Delete account** to remove a user’s Supabase sign-in, PRF profile, and avatar. Super-admin accounts and accounts linked to PRF history are protected from this action.
 - **Users → Manage PRF records** lets super admins delete selected PRFs or all matches for a day, month, or year by Manila submission date. Deletion removes the matched PRFs, their history, and queued sync entries. Copies already exported to files or Google Sheets are separate.
-- Super admins use **Users → Print templates** to enable the **Original PRF**, **Wrapped PRF**, or both. The Original PRF is the default. When both are enabled, users choose a layout in **Print/Export PRF** before printing, downloading, or copying. The super admin can toggle **Show logo** and **Show status watermark** for both templates. **Show logo** starts off and **Show status watermark** starts on. Both apply to the preview, printouts, PDF and PNG downloads, and copied images.
+- Super admins use **Users → Print templates** to enable the **Original PRF**, **Wrapped PRF**, or both. The Original PRF is the default. When both are enabled, users choose a layout in **Print/Export PRF** before printing, downloading, or copying. The super admin can toggle **Show CLIENT wordmark** and **Show status watermark** for both templates. **Show CLIENT wordmark** starts off and **Show status watermark** starts on. Both apply to the preview, printouts, PDF and PNG downloads, and copied images.
 - In **Users → Manage account**, open **Assigned branches**, **Assigned supervisors**, or **Assigned HRD approvers** to select multiple entries. A request goes to the assigned approvers eligible for its branch. Any one Supervisor can complete the first stage and any one HRD approver can complete the second. The timeline records who acted. Where a staff assignment has no eligible approver, the app uses the branch default or its sole eligible approver.
 - In **New request**, select the **Branch**, **Position title**, and **Assigned area / store**. Staff with active PRF access can add missing positions and areas. Approval routing for personal requests follows the requester’s staff profile.
 - Only super admins can manage branches under **Users → Request options**. Super admins, supervisors, and HRD can rename, deactivate, reactivate, or delete position titles and assigned areas under **Request options**. On phones, use the row’s **Actions** button. Confirm changes before saving. Inactive entries are hidden from dropdown choices. Existing requests keep their saved values, and branches with staff or approvers assigned can be deactivated.
@@ -51,12 +51,12 @@ Use the shared `data-search-select` control for searchable directories. Choosing
 
 ## Agency staffing and employee history
 
-- The SCPA super admin opens **Users → Agency users** to create Agency Admins and assign branches. Agency Admins can create and manage Agency Staff with branches in their scope.
-- In **Users → Client users**, the Super Admin can enable **Allow SCPA user management** for an individual Supervisor or HRD approver. They can then create, edit, and deactivate Officer/Agent and agency requester accounts whose branches are within their own scope.
+- The client super admin opens **Users → Agency users** to create Agency Admins and assign branches. Agency Admins can create and manage Agency Staff with branches in their scope.
+- In **Users → Client users**, the Super Admin can enable **Allow client user management** for an individual Supervisor or HRD approver. They can then create, edit, and deactivate Officer/Agent and agency requester accounts whose branches are within their own scope.
 - **Employees → Employee access** lets the super admin set role defaults and user overrides for employee fields, history, and staffing actions. The birthday field and substitution requests start off for client roles. User overrides replace the selected role defaults within the user's assigned branches.
 - Agency users can add employees or import a CSV in batches of up to 200 records. First and last name are required. Legacy PRF numbers can be stored without a linked request. Activate an employee before deploying them.
-- The staffing queue shows pending PRFs for private pooling and approved PRFs for deployment. Assign employees by slot against the approved headcount. Authorized SCPA users can ask the agency for substitution or relief in **Request details**.
-- Tap a deployed employee's name in **Request details** to open **Employee history**. Agency users and the SCPA super admin can see private remarks within their access scope. An authorized agency user can share a remark with SCPA from the history modal or when recording it. Client history and field access still apply after sharing.
+- The staffing queue shows pending PRFs for private pooling and approved PRFs for deployment. Assign employees by slot against the approved headcount. Authorized client users can ask the agency for substitution or relief in **Request details**.
+- Tap a deployed employee's name in **Request details** to open **Employee history**. Agency users and the client super admin can see private remarks within their access scope. An authorized agency user can share a remark with the client from the history modal or when recording it. Client history and field access still apply after sharing.
 
 ## Set up Supabase
 

@@ -33,11 +33,11 @@ Deno.serve(async (req: Request) => {
     });
     if (req.method === 'GET') {
       const { data, error } = await caller.rpc('prf_scpa_user_directory');
-      if (error) return reply({ error: 'SCPA account management is unavailable.' }, error.code === '42501' ? 403 : 500);
+      if (error) return reply({ error: 'Client account management is unavailable.' }, error.code === '42501' ? 403 : 500);
       return reply(data);
     }
     const { data } = await caller.rpc('prf_context');
-    if (!data?.canManageScpaUsers) return reply({ error: 'SCPA account management is unavailable.' }, 403);
+    if (!data?.canManageScpaUsers) return reply({ error: 'Client account management is unavailable.' }, 403);
   }
 
   if (req.method === 'GET') {

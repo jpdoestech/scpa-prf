@@ -1,4 +1,4 @@
-# SCPA PRF production Supabase setup
+# Client PRF production Supabase setup
 
 [Live app](https://scpa-prf.vercel.app/) · [Supabase project](https://supabase.com/dashboard/project/crstiwhylwumglbjxwbo)
 

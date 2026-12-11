@@ -1,6 +1,5 @@
 import { approvalTime, assignments, assignmentRemarkEntries, correctionHistory, eventTitle, neededDateRange, prfNumber, requisitions, services } from './model.js';
 
-const logo = './assets/scpa-logo.png';
 const originalTemplate = './assets/scpa-prf-template.png';
 const svgNS = 'http://www.w3.org/2000/svg';
 const formWidth = 552;
@@ -26,6 +25,13 @@ function svgNode(name, attributes) {
   const node = document.createElementNS(svgNS, name);
   for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
   return node;
+}
+
+function clientWordmark(x, y) {
+  const label = svgNode('text', { x, y, 'data-client-wordmark': '', 'font-family': sans,
+    'font-size': 15, 'font-weight': 700, 'letter-spacing': .8, fill: '#146652' });
+  label.textContent = 'CLIENT';
+  return label;
 }
 
 function statusWatermark({ lines, color, size }, x, y, scale = 1) {
@@ -230,13 +236,13 @@ async function originalForm(row, watermark, showLogo) {
   const bands = continuations.size ? [469, 628, 715, 807, 934] : [469, 934];
   const sections = [];
   for (let index = 0; index < bands.length - 1; index++) {
-    const label = index ? 'Original PRF, continued' : 'SCPA Personnel Requisition Form';
+    const label = index ? 'Original PRF, continued' : 'Client Personnel Requisition Form';
     const svg = svgNode('svg', { role: 'img', 'aria-label': label, xmlns: svgNS });
     const sourceId = 'original-prf-artwork-' + index;
     const defs = svgNode('defs', {});
     const source = svgNode('image', { id: sourceId, x: 30, y: 469, width: formWidth, height: 465, href: artwork });
-    if (!showLogo && index === 0) {
-      // The first 30 artwork units contain only the logo and its caption.
+    if (index === 0) {
+      // The original logo and caption are confined to the first 30 artwork units.
       const clipId = sourceId + '-no-logo';
       const clip = svgNode('clipPath', { id: clipId });
       clip.append(svgNode('rect', { x: 30, y: 499, width: formWidth, height: 435 }));
@@ -272,6 +278,7 @@ async function originalForm(row, watermark, showLogo) {
       if (columns.length) top += Math.max(...columns.map(column => column.lines.length)) * 12 + 2;
       from = cut;
     }
+    if (showLogo && index === 0) svg.append(clientWordmark(33, 18));
     if (stamp) svg.append(stamp);
     svg.append(filledFields);
     svg.setAttribute('viewBox', '30 0 ' + formWidth + ' ' + top);
@@ -280,17 +287,16 @@ async function originalForm(row, watermark, showLogo) {
   return { sections, otherDetails: f.qualifications ? [['Qualifications', f.qualifications]] : [] };
 }
 
-async function wrappedForm(row, watermark, showLogo) {
+function wrappedForm(row, watermark, showLogo) {
   const f = row.form;
-  const picture = showLogo ? await embeddedImage(logo) : null;
   const context = document.createElement('canvas').getContext('2d');
   const section = (name, draw) => formSection(context, name, draw, serif);
   const sections = [
-    section('SCPA Personnel Requisition Form', ({ svg, add, text, rule, fields }) => {
+    section('Client Personnel Requisition Form', ({ svg, text, rule, fields }) => {
       if (watermark) svg.append(statusWatermark(watermark, 476, 24, .58));
-      if (picture) add('image', { href: picture, x: 2, y: 0, width: 84, height: 25, preserveAspectRatio: 'xMinYMid meet' });
-      text('PERSONNEL REQUISITION FORM (Agency)', picture ? 96 : 2, 13, 16, 'bold');
-      text('Human Resources and Development', picture ? 96 : 2, 26, 11, 'normal', '#555');
+      if (showLogo) svg.append(clientWordmark(2, 18));
+      text('PERSONNEL REQUISITION FORM (Agency)', showLogo ? 81 : 2, 13, 16, 'bold');
+      text('Human Resources and Development', showLogo ? 81 : 2, 26, 11, 'normal', '#555');
       rule(2, 32, formWidth - 4);
       text('INSTRUCTIONS', 2, 44, 9, 'bold');
       text('Complete this form and submit it for Supervisor and HRD review.', 77, 44, 10);

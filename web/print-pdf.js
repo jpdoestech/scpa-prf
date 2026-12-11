@@ -3,7 +3,7 @@ import { drawPrintImage } from './print.js';
 
 export async function createPrintPdf(prepared, layers) {
   const pdf = await PDFDocument.create();
-  pdf.setTitle('SCPA Personnel Requisition Form');
+  pdf.setTitle('Client Personnel Requisition Form');
   const width = prepared.paperWidth * 72 / 25.4;
   const height = prepared.paperHeight * 72 / 25.4;
   for (const [index, sections] of prepared.pageSections.entries()) {

@@ -675,7 +675,7 @@ function renderAccountForm(account, approvers, branches, branchField, defaultRol
           </label>
           <label class="branch-check approval-override-control wide" data-approver-permission ${['supervisor','hrd'].includes(current.role) ? '' : 'hidden'}>
             <input type="checkbox" name="can_manage_scpa_users" ${current.can_manage_scpa_users ? 'checked' : ''}>
-            <span><strong>Allow SCPA user management</strong><small>Can create, edit, and deactivate Officer/Agent and agency requester accounts within assigned branches.</small></span>
+            <span><strong>Allow client user management</strong><small>Can create, edit, and deactivate Officer/Agent and agency requester accounts within assigned branches.</small></span>
           </label>` : ''}
           <div data-officer-code ${current.role === 'employee' ? '' : 'hidden'}>
             ${field('officer-code', 'Officer/Agent code', `<input name="officer_code" value="${escape(current.officer_code ?? '')}" maxlength="16" pattern="[A-Za-z0-9]+"
@@ -1995,11 +1995,11 @@ app.addEventListener('click', async e => {
       const saved = await optionDialog('Print templates', `<p id="option-dialog-description">Enable one layout for everyone, or enable both so users can choose in Print/Export PRF.</p>
         <fieldset class="print-template-settings" aria-label="Available layouts">${Object.entries(printTemplateLabels).map(([template, label]) =>
           `<label class="branch-check"><input type="checkbox" name="template" value="${template}" ${enabled.includes(template) ? 'checked' : ''}>${label}</label>`).join('')}</fieldset>
-        <label class="branch-check setting-switch"><input type="checkbox" role="switch" name="logo" ${showLogo ? 'checked' : ''}>Show logo</label>
+        <label class="branch-check setting-switch"><input type="checkbox" role="switch" name="logo" ${showLogo ? 'checked' : ''}>Show CLIENT wordmark</label>
         <label class="branch-check setting-switch"><input type="checkbox" role="switch" name="watermark" ${watermark ? 'checked' : ''}>Show status watermark</label>
         ${optionDialogFooter('save', 'Save settings', 'check')}`, target, { alert: false, confirmation: form => {
         if (!form.querySelector('input[name="template"]:checked')) throw new Error('Enable at least one print template.');
-        return { title: 'Save print settings?', message: 'The selected layouts, logo, and watermark settings will apply to everyone.', label: 'Save settings' };
+        return { title: 'Save print settings?', message: 'The selected layouts, wordmark, and watermark settings will apply to everyone.', label: 'Save settings' };
       }, save: form => savePrintSettings(new FormData(form).getAll('template'), form.elements.watermark.checked, form.elements.logo.checked) });
       if (saved) popupNotice('Print settings saved.');
     } catch (error) {
