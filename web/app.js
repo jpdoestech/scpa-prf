@@ -651,6 +651,7 @@ function renderAccountForm(account, approvers, branches, branchField, creatingAg
   const creating = !account;
   const current = account ?? { role: creatingAgencyRequester ? 'coordinator' : '' };
   const agency = creatingAgencyRequester || agencyRequester(current.role);
+  const identityLocked = !creating && agency && !person.superAdmin;
   const roles = Object.entries(roleLabels).filter(([id]) =>
     agency ? agencyRequester(id) : !agencyRequester(id) && (person.superAdmin || id === 'employee'));
   const assigned = current.branch_ids ?? (current[branchField] ? [current[branchField]] : []);
@@ -677,11 +678,13 @@ function renderAccountForm(account, approvers, branches, branchField, creatingAg
         <input type="hidden" name="action" value="${creating ? 'create' : 'save'}">
         ${creating ? '' : `<input type="hidden" name="account_id" value="${escape(account.id)}">`}
         <div class="field-grid">
-          ${field('account-name', 'Full name', `<input name="name" value="${escape(current.name)}" maxlength="100" required>`)}
+          ${field('account-name', 'Full name', `<input name="name" value="${escape(current.name)}" maxlength="100" ${identityLocked ? 'readonly' : 'required'}>`)}
           ${creating ? field('account-email', 'Email', '<input type="email" name="email" maxlength="254" autocomplete="off" required>') : ''}
           <input type="hidden" name="branch_id" value="${escape(current.branch_id)}">
-          ${field('account-role', 'Role', `<select name="role" required><option value="">Choose a role</option>${roles
-            .map(([id, label]) => `<option value="${id}" ${selected('role', id)}>${label}</option>`).join('')}</select>`)}
+          ${field('account-role', 'Role', identityLocked
+            ? `<input value="${escape(roleLabels[current.role])}" readonly><input type="hidden" name="role" value="${escape(current.role)}">`
+            : `<select name="role" required><option value="">Choose a role</option>${roles
+              .map(([id, label]) => `<option value="${id}" ${selected('role', id)}>${label}</option>`).join('')}</select>`)}
           ${creating ? '' : field('account-active', 'PRF access', `<select name="active"><option value="true"${current.active !== false ? ' selected' : ''}>Active</option><option value="false"${current.active === false ? ' selected' : ''}>Inactive</option></select>`)}
           ${creating ? password('Initial password') : ''}
         </div>
