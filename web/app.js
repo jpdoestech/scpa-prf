@@ -1,14 +1,12 @@
 import { accountViewCommand, currentAccountView, setAccountView } from './account-view.js';
 import {
-  config, supabase, context, adminAccounts, dashboard, pendingApprovals, record, requestOptions, unreadAgencyRequests, markAgencyRequestRead, saveOfficerAutoApproval,
+  config, supabase, context, adminAccounts, dashboard, myRequestSummary, userPage, pendingApprovals, record, requestOptions, unreadAgencyRequests, markAgencyRequestRead, saveOfficerAutoApproval,
   optionDirectory, editRequestOption, addRequestOption, submit, decide, listDrafts, readDraft, saveDraft, deleteDraft, submitDraft, setDemoRole, currentDemoRole,
   pageSize, saveOwnName, updateOwnPassword, loadOwnPhoto, saveOwnPhoto, employeeDirectory, saveEmployeeBranches,
-  printSettings, savePrintSettings, approverRequestSettings, saveApproverRequestSettings, agencyContext, workforceView, workforceWrite, saveAgencyAccount, agencyUserDirectory,
+  printSettings, savePrintSettings, approverRequestSettings, saveApproverRequestSettings, workforceView, workforcePage, workforceWrite, saveAgencyAccount, accountViewChoices,
 } from './data.js';
 import { statuses, services, assignments, assignmentRemarkEntries, requisitions, canDecide, canEditRequest, skippedApproval, nextActor, eventTitle, correctionHistory, neededDateRange, dateTime, approvalTime, prfNumber } from './model.js';
-import { preparePrintImage, drawPrintImage, preparePrint, stampPrint } from './print.js';
 import { enhanceSelects, focusSelect } from './search-select.js';
-import { workforceControls } from './workforce.js';
 
 const app = document.querySelector('#app');
 const paths = {
@@ -82,6 +80,14 @@ let pendingId;
 let workforceData;
 let workforceRequest;
 let workforceSearch = '';
+let employeePage = 0;
+let staffingPage = 0;
+let agencyUserPage = 0;
+let printTools;
+const directoryPageSize = 25;
+let listController;
+let summaryController;
+let userPageController;
 let agencyAccountsDirectory;
 let paper = 'A4';
 let searchTimer;
@@ -246,6 +252,9 @@ function showLoginError(message = '') {
 }
 
 function renderFrame(content) {
+  if (!['requests', 'inbox'].includes(screen)) listController?.abort();
+  if (screen !== 'requests') summaryController?.abort();
+  if (!['admin', 'agency-users'].includes(screen)) userPageController?.abort();
   app.setAttribute('aria-busy', 'false');
   const section = ['detail', 'new'].includes(screen) ? screenOrigin : screen === 'options' ? optionOrigin?.mode
     : screen === 'drafts' ? 'requests' : screen === 'workforce-request' ? 'workforce' : screen === 'agency-users' ? 'admin' : screen;
@@ -452,10 +461,6 @@ function listView() {
 function renderList() {
   const target = document.querySelector('#request-list');
   if (!target || !result) return;
-  result.counts.forEach((count, i) => {
-    const el = document.getElementById(`count-${i}`);
-    if (el) el.textContent = count ?? '–';
-  });
   const footer = app.querySelector('.pagination');
   footer.hidden = false;
   const start = page * rowsPerPage;
@@ -492,25 +497,57 @@ function renderList() {
 }
 
 async function refreshList() {
+  listController?.abort();
+  const controller = listController = new AbortController();
   const revision = ++listRevision;
+  const container = document.getElementById('request-list');
+  container?.setAttribute('aria-busy', 'true');
   try {
-    const next = await dashboard({ mode: screen, id: person.id, branchIds: person.branchIds, status: filter, inboxStatus, search, page, rowsPerPage });
-    if (revision !== listRevision || !['inbox', 'requests'].includes(screen)) return;
+    const next = await dashboard({ mode: screen, id: person.id, branchIds: person.branchIds, status: filter, inboxStatus, search, page, rowsPerPage, signal: controller.signal });
+    if (controller.signal.aborted || revision !== listRevision || !['inbox', 'requests'].includes(screen)) return;
     if (!next.rows.length && page > 0 && next.total > 0) {
-      page = Math.floor((next.total - 1) / rowsPerPage);
+      page = Math.min(page - 1, Math.floor((next.total - 1) / rowsPerPage));
       return refreshList();
     }
     if (!next.total) page = 0;
     result = next;
     renderList();
   } catch (err) {
-    if (revision !== listRevision || !['inbox', 'requests'].includes(screen)) return;
+    if (controller.signal.aborted || revision !== listRevision || !['inbox', 'requests'].includes(screen)) return;
     const target = document.querySelector('#request-list');
     if (target) target.innerHTML = `<div class="empty">Unable to load requests. ${button('retry-list', 'Try again', 'secondary', 'retry')}</div>`;
     const footer = app.querySelector('.pagination');
     if (footer) footer.hidden = true;
     popupNotice(err.message, true);
+  } finally {
+    if (!controller.signal.aborted && revision === listRevision) container?.removeAttribute('aria-busy');
   }
+}
+
+async function refreshMyRequestSummary() {
+  summaryController?.abort();
+  const controller = summaryController = new AbortController();
+  const revision = routeRevision;
+  try {
+    const counts = await myRequestSummary(controller.signal);
+    if (controller.signal.aborted || revision !== routeRevision || screen !== 'requests') return;
+    counts.forEach((count, index) => {
+      const value = document.getElementById(`count-${index}`);
+      if (value) value.textContent = count ?? '–';
+    });
+  } catch { /* The list is available independently of its summary. */ }
+}
+
+function directoryPagination(kind, current, length, total, label) {
+  if (!length) return '';
+  const offset = current * directoryPageSize;
+  const step = (direction, disabled) => button('directory-page', '', 'secondary page-step',
+    direction < 0 ? 'previous' : 'next',
+    `data-id="${kind}" data-direction="${direction}" aria-label="${direction < 0 ? 'Previous page' : 'Next page'}" ${disabled ? 'disabled' : ''}`);
+  return `<nav class="pagination" aria-label="${label}">
+    <span role="status">${offset + 1}–${offset + length} of ${total}</span>
+    <div class="page-navigation">${step(-1, current === 0)}${step(1, offset + length >= total)}</div>
+  </nav>`;
 }
 
 async function goList(mode = 'requests', restore = false) {
@@ -531,7 +568,10 @@ async function goList(mode = 'requests', restore = false) {
     window.scrollTo(0, 0);
     app.querySelector('h1')?.focus({ preventScroll: true });
   }
-  if (!person.adminOnly) await refreshList();
+  if (!person.adminOnly) {
+    if (mode === 'requests') void refreshMyRequestSummary();
+    await refreshList();
+  }
   if (previous && revision === routeRevision) {
     window.scrollTo(0, previous.scroll);
     const trigger = [...app.querySelectorAll('button[data-action]')].find(node =>
@@ -577,6 +617,7 @@ let managedAccounts = [];
 let adminDirectory;
 let adminListPosition = 0;
 let adminSearch = '';
+let clientUserPage = 0;
 let adminRole = '';
 let adminLauncher = '';
 let adminDirty = false;
@@ -587,18 +628,12 @@ const roleLabels = { agency_supervisor: 'Agency Supervisor', employee: 'Officer/
 const userRole = account => account.superAdmin ? 'Super admin' : roleLabels[account.role] ?? 'Unassigned';
 const accountAccessBadge = account => `<span class="badge ${account.active === true ? 'approved' : account.active === false ? 'disapproved' : ''}">${account.active === true ? 'Active' : account.active === false ? 'Inactive' : 'Profile pending'}</span>`;
 
-function renderUserRows() {
+function renderUserRows(matches, total) {
   const fullDirectory = canManageScpaUsers();
-  const term = adminSearch.trim().toLowerCase();
-  const clientAccounts = managedAccounts.filter(account => !agencyRequester(account.role));
-  const matches = clientAccounts.filter(account =>
-    (!person.superAdmin || !adminRole || userRole(account) === adminRole) &&
-    [account.name, account.email, account.branch, person.superAdmin ? userRole(account) : '']
-      .filter(Boolean).join(' ').toLowerCase().includes(term));
   const count = document.getElementById('user-count');
-  count.textContent = matches.length === clientAccounts.length
-    ? `${matches.length} ${matches.length === 1 ? 'account' : 'accounts'}`
-    : `${matches.length} of ${clientAccounts.length} accounts`;
+  count.textContent = `${total} ${total === 1 ? 'account' : 'accounts'}`;
+  document.getElementById('user-pagination').innerHTML = directoryPagination(
+    'client', clientUserPage, matches.length, total, 'Client users pagination');
   document.getElementById('user-results').innerHTML = matches.length ? matches.map(account => {
     const label = account.name || (account.superAdmin ? 'Super administrator' : account.email);
     const action = fullDirectory && account.manageable !== false ? 'Manage' : 'Edit branches';
@@ -610,7 +645,7 @@ function renderUserRows() {
       ${fullDirectory ? `<td class="user-status" role="cell">${accountAccessBadge(account)}</td>` : ''}
       <td class="data-action" role="cell">${button('manage-user', action, 'secondary row-button', 'edit',
         `data-id="${escape(account.id)}" aria-label="${action}${person.superAdmin ? '' : ' for'} ${escape(label)}"`)}</td></tr>`;
-  }).join('') : `<tr class="empty-row" role="row"><td class="empty" role="cell" colspan="${fullDirectory ? 5 : 3}">${clientAccounts.length
+  }).join('') : `<tr class="empty-row" role="row"><td class="empty" role="cell" colspan="${fullDirectory ? 5 : 3}">${adminSearch || adminRole
     ? 'No accounts match these filters.' : 'No accounts are available.'}</td></tr>`;
 }
 
@@ -796,12 +831,82 @@ function usersTabs(current) {
 
 const usersPanelAttrs = current => canManageScpaUsers() ? `id="users-panel" role="tabpanel" aria-labelledby="users-tab-${current}"` : '';
 
+async function refreshClientUsers() {
+  const rows = document.getElementById('user-results');
+  if (!rows) return;
+  userPageController?.abort();
+  const controller = userPageController = new AbortController();
+  const revision = routeRevision;
+  rows.setAttribute('aria-busy', 'true');
+  try {
+    const { accounts, total } = await userPage('client', adminSearch, adminRole, clientUserPage * directoryPageSize,
+      directoryPageSize, controller.signal);
+    if (controller.signal.aborted || revision !== routeRevision || !rows.isConnected) return;
+    if (!accounts.length && clientUserPage > 0) {
+      clientUserPage = Math.max(0, Math.ceil(total / directoryPageSize) - 1);
+      return refreshClientUsers();
+    }
+    renderUserRows(accounts, total);
+  } catch (err) {
+    if (!controller.signal.aborted && revision === routeRevision && rows.isConnected) {
+      document.getElementById('user-count').textContent = '';
+      document.getElementById('user-pagination').replaceChildren();
+      rows.innerHTML = `<tr><td colspan="5" class="empty">Could not load accounts. ${button('retry-user-page','Try again','secondary','retry')}</td></tr>`;
+      popupNotice(err.message, true);
+    }
+  } finally {
+    if (!controller.signal.aborted && rows.isConnected) rows.removeAttribute('aria-busy');
+  }
+}
+
+async function openClientUsers(message, focusTab) {
+  const revision = ++routeRevision;
+  clearTimeout(searchTimer);
+  screen = 'admin';
+  const requestOptionsAction = button('request-options', 'Request options', 'secondary', 'list');
+  renderFrame(`<div class="heading register-heading users-heading"><h1 tabindex="-1">Users</h1>
+    <div class="actions">${person.superAdmin ? `<details class="user-tools"><summary class="button secondary">${icon('more')}Tools</summary>
+      <div class="user-tools-list">${button('new-branch', 'Add branch', 'secondary', 'plus')}
+        ${requestOptionsAction}${button('workforce-permissions', 'Employee access', 'secondary', 'lock', 'aria-haspopup="dialog"')}
+        ${button('approver-request-settings', 'Request permissions', 'secondary', 'lock', 'aria-haspopup="dialog"')}
+        ${button('print-settings', 'Print templates', 'secondary', 'print', 'aria-haspopup="dialog"')}
+        ${button('manage-prf-records', 'Manage PRF records', 'secondary', 'archive')}</div></details>
+` : requestOptionsAction}${canManageScpaUsers() ? button('new-user', 'New user', 'primary', 'plus') : ''}</div></div>
+    ${usersTabs('scpa')}<div ${usersPanelAttrs('scpa')}><section class="panel users-panel" aria-label="User accounts">
+      <header class="panel-header user-toolbar${person.superAdmin ? ' user-toolbar-admin' : ''}">
+        <label class="search user-search">${icon('search')}
+          <input id="user-search" type="search" value="${escape(adminSearch)}" aria-label="Search users" placeholder="${person.superAdmin ? 'Name, email, or branch' : 'Name or branch'}"></label>
+        ${person.superAdmin ? `<select id="user-role-filter" aria-label="Filter by role">
+          <option value="">All roles</option>${Object.entries({ super_admin: 'Super admin', ...roleLabels }).filter(([role]) => !agencyRequester(role)).concat([['unassigned', 'Unassigned']]).map(([id, label]) =>
+            `<option value="${id}"${adminRole === id ? ' selected' : ''}>${escape(label)}</option>`).join('')}
+        </select>` : ''}
+        <p id="user-count" class="user-count" role="status" tabindex="-1"></p></header>
+      <table class="data-table user-table ${canManageScpaUsers() ? '' : 'scoped-user-table'}" role="table" aria-label="Accounts">
+        <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Account</th>${canManageScpaUsers() ? '<th scope="col" role="columnheader">Role</th>' : ''}
+          <th scope="col" role="columnheader">Branches</th>${canManageScpaUsers() ? '<th scope="col" role="columnheader">PRF access</th>' : ''}
+          <th scope="col" role="columnheader" class="data-action">Action</th></tr></thead>
+        <tbody id="user-results" role="rowgroup"><tr><td colspan="5" class="empty">Loading accounts…</td></tr></tbody>
+      </table><div id="user-pagination"></div>
+    </section></div>`);
+  await refreshClientUsers();
+  if (revision !== routeRevision) return;
+  popupNotice(message);
+  window.scrollTo(0, adminListPosition);
+  const launcher = focusTab ? document.getElementById('users-tab-scpa')
+    : [...app.querySelectorAll('button[data-action]')].find(node =>
+      adminLauncher && (node.dataset.id === adminLauncher || node.dataset.action === adminLauncher));
+  (launcher ?? app.querySelector('h1'))?.focus({ preventScroll: true });
+}
+
 async function openAdmin(view = '', message = '', focusTab = false) {
+  userPageController?.abort();
+  clearTimeout(searchTimer);
   if (!view && agencyAccountOrigin) {
     agencyAccountOrigin = false;
     await openAgencyUsers({ message });
     return;
   }
+  if (!view) return openClientUsers(message, focusTab);
   const revision = ++routeRevision;
   screen = 'admin';
   if (!adminDirectory) {
@@ -844,32 +949,7 @@ async function openAdmin(view = '', message = '', focusTab = false) {
       renderFrame(renderAccountForm(account, approvers, branches, hasBranchDirectory ? 'branch_id' : 'branch', view === 'new-agency-requester'));
       updateCoordinatorProfile(document.getElementById('admin-form'));
     } else {
-      const requestOptionsAction = button('request-options', 'Request options', 'secondary', 'list');
-      renderFrame(`<div class="heading register-heading users-heading"><h1 tabindex="-1">Users</h1>
-        <div class="actions">${person.superAdmin ? `<details class="user-tools"><summary class="button secondary">${icon('more')}Tools</summary>
-          <div class="user-tools-list">${hasBranchDirectory ? button('new-branch', 'Add branch', 'secondary', 'plus') : ''}
-            ${requestOptionsAction}${button('workforce-permissions', 'Employee access', 'secondary', 'lock', 'aria-haspopup="dialog"')}
-            ${button('approver-request-settings', 'Request permissions', 'secondary', 'lock', 'aria-haspopup="dialog"')}
-            ${button('print-settings', 'Print templates', 'secondary', 'print', 'aria-haspopup="dialog"')}
-            ${button('manage-prf-records', 'Manage PRF records', 'secondary', 'archive')}</div></details>
-` : requestOptionsAction}${canManageScpaUsers() ? button('new-user', 'New user', 'primary', 'plus') : ''}</div></div>
-        ${usersTabs('scpa')}<div ${usersPanelAttrs('scpa')}><section class="panel users-panel" aria-label="User accounts">
-          <header class="panel-header user-toolbar${person.superAdmin ? ' user-toolbar-admin' : ''}">
-            <label class="search user-search">${icon('search')}
-              <input id="user-search" type="search" value="${escape(adminSearch)}" aria-label="Search users" placeholder="${person.superAdmin ? 'Name, email, or branch' : 'Name or branch'}"></label>
-            ${person.superAdmin ? `<select id="user-role-filter" aria-label="Filter by role">
-              <option value="">All roles</option>${['Super admin', ...Object.entries(roleLabels).filter(([role]) => !agencyRequester(role)).map(([, label]) => label), 'Unassigned'].map(role =>
-                `<option${adminRole === role ? ' selected' : ''}>${escape(role)}</option>`).join('')}
-            </select>` : ''}
-            <p id="user-count" class="user-count" role="status"></p></header>
-          <table class="data-table user-table ${canManageScpaUsers() ? '' : 'scoped-user-table'}" role="table" aria-label="Accounts">
-            <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Account</th>${canManageScpaUsers() ? '<th scope="col" role="columnheader">Role</th>' : ''}
-              <th scope="col" role="columnheader">Branches</th>${canManageScpaUsers() ? '<th scope="col" role="columnheader">PRF access</th>' : ''}
-              <th scope="col" role="columnheader" class="data-action">Action</th></tr></thead>
-            <tbody id="user-results" role="rowgroup"></tbody>
-          </table>
-        </section></div>`);
-      renderUserRows();
+      return openClientUsers(message, focusTab);
     }
     popupNotice(message);
     window.scrollTo(0, view ? 0 : adminListPosition);
@@ -932,6 +1012,7 @@ async function openPrfRecords(period = 'all', value = '', offset = 0, message = 
     const range = prfRecordRange(period, value);
     const { rows, total, shown_at } = await adminAccounts({ action: 'list-prf-records', ...range, offset });
     if (token !== routeRevision) return;
+    if (offset && !rows.length) return openPrfRecords(period, value, Math.max(0, Math.min(offset - directoryPageSize, (Math.ceil(total / directoryPageSize) - 1) * directoryPageSize)), message);
     const scope = period === 'all' ? 'All dates' : `${prfPeriods[period]} ${value} (Manila)`;
     prfRecordReview = { period, value, offset, range, total, shown_at, scope };
     const results = document.getElementById('prf-record-results');
@@ -1588,14 +1669,21 @@ async function loadRequestOptions(back, retry, render) {
   }
 }
 
-const workforce = workforceControls({ escape, icon, button, backButton, submitButton, field, assignmentChecklist, optionDialog, optionDialogFooter, write: workforceWrite, saveAgencyAccount });
+let workforceTools;
+async function loadWorkforceControls() {
+  workforceTools ??= (await import('./workforce.js')).workforceControls({
+    escape, icon, button, backButton, submitButton, field, assignmentChecklist, optionDialog, optionDialogFooter,
+    write: workforceWrite, saveAgencyAccount,
+  });
+  return workforceTools;
+}
 
 async function loadRequestStaffing(id, revision = routeRevision) {
   if (!canAccessEmployees()) return;
   const region = document.getElementById('request-staffing');
   if (!region) return;
   try {
-    const next = await workforceView('request', id);
+    const [next, workforce] = await Promise.all([workforceView('request', id), loadWorkforceControls()]);
     if (revision !== routeRevision || !region.isConnected) return;
     workforceRequest = next;
     region.innerHTML = workforce.staffing(next, true);
@@ -1606,7 +1694,7 @@ async function loadRequestStaffing(id, revision = routeRevision) {
   }
 }
 
-async function openWorkforce(requestId = '', message = '', { searchFocus = false, employeeId } = {}) {
+async function openWorkforce(requestId = '', message = '', { searchFocus = false, employeeId, pageFocus, direction } = {}) {
   clearTimeout(searchTimer);
   const revision = ++routeRevision;
   screen = requestId ? 'workforce-request' : 'workforce';
@@ -1620,12 +1708,32 @@ async function openWorkforce(requestId = '', message = '', { searchFocus = false
   }
   if (!workforceData || requestId) renderFrame('<p class="empty" role="status">Loading workforce records…</p>');
   try {
-    const data = await (requestId ? workforceView('request', requestId) : workforceView('workspace',null,workforceSearch));
+    const [data, workforce] = await Promise.all([
+      requestId ? workforceView('request', requestId)
+        : workforcePage(workforceSearch, employeePage * directoryPageSize, staffingPage * directoryPageSize, directoryPageSize),
+      loadWorkforceControls(),
+    ]);
     if (revision !== routeRevision) return;
     if (requestId) workforceRequest = data;
-    else { workforceData = data; workforceRequest = null; }
-    renderFrame(`<div class="workforce-stack">${requestId ? workforce.staffing(data) : workforce.workspace(data, workforceSearch, person.superAdmin)}</div>`);
-    const target = searchFocus ? app.querySelector('#workforce-search-field')
+    else {
+      const lastEmployeePage = Math.max(0, Math.ceil(data.employee_total / directoryPageSize) - 1);
+      const lastStaffingPage = Math.max(0, Math.ceil(data.request_total / directoryPageSize) - 1);
+      if (employeePage > lastEmployeePage || staffingPage > lastStaffingPage) {
+        employeePage = Math.min(employeePage, lastEmployeePage);
+        staffingPage = Math.min(staffingPage, lastStaffingPage);
+        return openWorkforce('', message, { searchFocus, employeeId, pageFocus, direction });
+      }
+      workforceData = data;
+      workforceRequest = null;
+    }
+    renderFrame(`<div class="workforce-stack">${requestId ? workforce.staffing(data) : workforce.workspace(data, workforceSearch, person.superAdmin, {
+      employeeOffset: employeePage * directoryPageSize,
+      employees: directoryPagination('employees', employeePage, data.employees.length, data.employee_total, 'Employee directory pagination'),
+      staffing: directoryPagination('staffing', staffingPage, data.requests.length, data.request_total, 'Staffing queue pagination'),
+    })}</div>`);
+    const target = pageFocus
+      ? app.querySelector(`[data-action="directory-page"][data-id="${pageFocus}"][data-direction="${direction}"]:not(:disabled)`)
+      : searchFocus ? app.querySelector('#workforce-search-field')
       : employeeId ? [...app.querySelectorAll('[data-action="workforce-employee-actions"]')].find(button => button.dataset.id === employeeId) : null;
     (target ?? app.querySelector('h1'))?.focus({ preventScroll: true });
     popupNotice(message);
@@ -1649,16 +1757,22 @@ async function openAgencyUsers({ focusTab = false, savedId, message = '' } = {})
   (focusTab ? document.getElementById('users-tab-agency') : heading)?.focus({ preventScroll: true });
   if (savedId === undefined) window.scrollTo(0, 0);
   try {
-    const [directory, clientDirectory] = await Promise.all([
-      canManageAgencyUsers() ? agencyUserDirectory() : null,
-      canManageScpaUsers() ? (adminDirectory ?? adminAccounts()) : null,
+    userPageController?.abort();
+    const controller = userPageController = new AbortController();
+    const [directory, workforce] = await Promise.all([
+      userPage('agency', '', '', agencyUserPage * directoryPageSize, directoryPageSize, controller.signal),
+      loadWorkforceControls(),
     ]);
-    if (revision !== routeRevision) return;
-    agencyAccountsDirectory = directory;
-    if (clientDirectory) adminDirectory = clientDirectory;
-    const requesters = clientDirectory?.accounts.filter(account => agencyRequester(account.role)) ?? [];
-    panel.innerHTML = workforce.accounts(directory ?? { accounts: [], branches: clientDirectory.branches }, requesters, {
+    if (controller.signal.aborted || revision !== routeRevision) return;
+    if (!directory.accounts.length && agencyUserPage > 0) {
+      agencyUserPage = Math.max(0, Math.ceil(directory.total / directoryPageSize) - 1);
+      return openAgencyUsers({ focusTab, savedId, message });
+    }
+    const accounts = directory.accounts.map(account => ({ ...account, branches: account.branch_ids }));
+    agencyAccountsDirectory = { branches: directory.branches, accounts: accounts.filter(account => !account.requester) };
+    panel.innerHTML = workforce.accounts({ ...agencyAccountsDirectory, accounts }, {
       addAgencyAccount: canManageAgencyUsers(), addRequester: person.superAdmin,
+      pagination: directoryPagination('agency', agencyUserPage, accounts.length, directory.total, 'Agency users pagination'),
     });
     if (savedId !== undefined) [...panel.querySelectorAll('[data-action="workforce-account"]')]
       .find(item => item.dataset.id === savedId)?.focus({ preventScroll: true });
@@ -1673,11 +1787,14 @@ async function openAgencyUsers({ focusTab = false, savedId, message = '' } = {})
 async function handleWorkforceAction(target) {
   const { action, id } = target.dataset;
   try {
+    const workforce = await loadWorkforceControls();
     if (action === 'workforce') {
       workforceSearch = '';
+      employeePage = staffingPage = 0;
       await openWorkforce();
     } else if (action === 'workforce-clear-search') {
       workforceSearch = '';
+      employeePage = staffingPage = 0;
       await openWorkforce('', '', { searchFocus: true });
     } else if (action === 'workforce-request') await openWorkforce(id);
     else if (action === 'workforce-retry') await loadRequestStaffing(detail.row.id);
@@ -1722,6 +1839,7 @@ async function restartAccountView() {
   managedAccounts = [];
   adminDirectory = workforceData = workforceRequest = agencyAccountsDirectory = null;
   adminSearch = adminRole = adminLauncher = workforceSearch = '';
+  clientUserPage = agencyUserPage = employeePage = staffingPage = 0;
   adminListPosition = 0;
   setProfilePhoto(null);
   await start();
@@ -1731,10 +1849,7 @@ async function openAccountView(trigger) {
   const menu = trigger.closest('.account-menu');
   const launcher = menu?.querySelector('summary') ?? trigger;
   if (menu) menu.open = false;
-  const [directory, agency] = await Promise.all([adminAccounts(), agencyUserDirectory()]);
-  const choices = [...directory.accounts.filter(account => account.active && !account.superAdmin && account.id !== person.id),
-    ...agency.accounts.filter(account => account.active && account.id !== person.id)]
-    .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
+  const choices = await accountViewChoices();
   if (!choices.length) return popupNotice('No active accounts are available.');
   const selected = await optionDialog('Use another account', `
     <p id="option-dialog-description">Starts in Read mode and ends after 15 minutes.</p>
@@ -1799,17 +1914,15 @@ async function start() {
     }
   }
   try {
-    const profile = await context();
-    const signedIn = supabase ? (await supabase.auth.getUser()).data.user : null;
+    const [profile, signedIn] = await Promise.all([
+      context(), supabase ? supabase.auth.getUser().then(({ data }) => data.user) : null,
+    ]);
     const user = currentAccountView()?.account ?? signedIn;
     accountUser = user;
     const superAdmin = !currentAccountView() && Boolean(user?.email_confirmed_at && user.app_metadata.prf_super_admin === true);
     person = profile ? { ...profile, superAdmin, name: profile.adminOnly ? adminDisplayName() : profile.name } : superAdmin
       ? { id: user.id, name: adminDisplayName(), superAdmin, adminOnly: true } : null;
-    if (!person && (currentAccountView() || user?.app_metadata.prf_agency_account === true)) {
-      const agency = await agencyContext();
-      if (agency) person = { ...agency, name: user.user_metadata?.prf_display_name || agency.name };
-    }
+    if (person?.agency && user?.user_metadata?.prf_display_name) person.name = user.user_metadata.prf_display_name;
     if (!person) return renderLogin('', true);
     if (user) void loadOwnPhoto(user.id).then(photo => {
       if (photo && accountUser?.id === user.id && !avatarUrl) setProfilePhoto(photo);
@@ -1869,7 +1982,9 @@ app.addEventListener('change', async e => {
     await refreshList();
   } else if (target.id === 'user-role-filter') {
     adminRole = target.value;
-    renderUserRows();
+    clientUserPage = 0;
+    clearTimeout(searchTimer);
+    await refreshClientUsers();
   } else if (target.id === 'rows-per-page' && pageSizes.includes(Number(target.value))) {
     rowsPerPage = Number(target.value);
     saveViewPreference('prf-rows-per-page', String(rowsPerPage));
@@ -1916,10 +2031,15 @@ app.addEventListener('input', e => {
   if (e.target.form?.id.match(/^(admin-form|employee-branches-form)/) && !e.target.matches('.search-select input')) adminDirty = true;
   if (e.target.id === 'user-search') {
     adminSearch = e.target.value;
-    return renderUserRows();
+    clientUserPage = 0;
+    userPageController?.abort();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(refreshClientUsers, 220);
+    return;
   }
   if (e.target.id !== 'search') return;
   search = e.target.value.trim();
+  listController?.abort();
   page = 0;
   clearTimeout(searchTimer);
   searchTimer = setTimeout(refreshList, 220);
@@ -2040,7 +2160,7 @@ app.addEventListener('click', async e => {
   } else if (action === 'add-request-option') {
     await saveRequestOption(target);
   } else if (action === 'users-tab' && canManageScpaUsers()) {
-    if (id === 'agency' && screen !== 'agency-users') await openAgencyUsers({ focusTab:true });
+    if (id === 'agency' && screen !== 'agency-users') { agencyUserPage = 0; await openAgencyUsers({ focusTab:true }); }
     else if (id === 'scpa' && screen !== 'admin') await openAdmin('', '', true);
   } else if (action === 'admin' && (person?.superAdmin || person?.canManageOptions || canManageAgencyUsers())) {
     if (person.agency || screen === 'agency-users') await openAgencyUsers();
@@ -2159,6 +2279,23 @@ app.addEventListener('click', async e => {
     await openAdmin(id);
   } else if (action === 'requests' || action === 'inbox') {
     if (action === 'requests' || person?.approver || person?.superAdmin || person?.agency) await goList(action);
+  } else if (action === 'retry-user-page') {
+    await refreshClientUsers();
+  } else if (action === 'directory-page') {
+    const direction = Number(target.dataset.direction);
+    if (id === 'client') {
+      clientUserPage += direction;
+      await refreshClientUsers();
+      const next = app.querySelector(`[data-action="directory-page"][data-id="client"][data-direction="${direction}"]:not(:disabled)`);
+      (next ?? app.querySelector('#user-count'))?.focus({ preventScroll: true });
+    } else if (id === 'agency') {
+      agencyUserPage += direction;
+      await openAgencyUsers();
+    } else if (id === 'employees' || id === 'staffing') {
+      if (id === 'employees') employeePage += direction;
+      else staffingPage += direction;
+      await openWorkforce('', '', { pageFocus: id, direction });
+    }
   } else if (action === 'retry-list') {
     popupNotice();
     await refreshList();
@@ -2260,6 +2397,7 @@ app.addEventListener('click', async e => {
     workforceSearch = '';
     adminDirectory = null;
     adminSearch = '';
+    clientUserPage = agencyUserPage = employeePage = staffingPage = 0;
     adminRole = '';
     adminListPosition = 0;
     adminLauncher = '';
@@ -2270,9 +2408,11 @@ app.addEventListener('click', async e => {
     try {
       markBusy(true);
       const { row, events } = detail;
-      const { templates, show_status_watermark: watermark, show_logo: showLogo = false } = await printSettings();
+      const [settings, tools] = await Promise.all([printSettings(), import('./print.js')]);
+      printTools = tools;
+      const { templates, show_status_watermark: watermark, show_logo: showLogo = false } = settings;
       const template = templates[0];
-      const prepared = await preparePrint(row, paper, events, template, watermark, showLogo);
+      const prepared = await printTools.preparePrint(row, paper, events, template, watermark, showLogo);
       const preview = printReturn = { button: target, scroll: window.scrollY, row, events, paper, templates, template, prepared, watermark, showLogo,
         filename: row.number ?? `PRF-pending-${row.id.slice(0, 8)}` };
       printTemplateSelect.replaceChildren(...templates.map(key => new Option(printTemplateLabels[key], key)));
@@ -2318,7 +2458,7 @@ function loadPrintImages(preview) {
   const prepared = preview.prepared;
   preview.layer = null;
   printDownload.disabled = copyImageButton.disabled = true;
-  void preparePrintImage(prepared.sections).then(layer => {
+  void printTools.preparePrintImage(prepared.sections).then(layer => {
     if (printReturn !== preview || preview.prepared !== prepared) return;
     preview.layer = layer;
     printDownload.disabled = Boolean(preview.downloading);
@@ -2338,7 +2478,7 @@ async function updatePrintLayout(event) {
   printDownload.disabled = copyImageButton.disabled = true;
   popupNotice();
   try {
-    preview.prepared = await preparePrint(preview.row, size, preview.events, template, preview.watermark, preview.showLogo);
+    preview.prepared = await printTools.preparePrint(preview.row, size, preview.events, template, preview.watermark, preview.showLogo);
     preview.template = template;
     preview.paper = paper = size;
     loadPrintImages(preview);
@@ -2369,7 +2509,7 @@ async function downloadPreparedPrf(preview, format) {
       file = await createPrintPdf(prepared, layer);
     } else {
       // Encode PNG within the tap to retain user activation for mobile downloads.
-      const data = drawPrintImage(prepared, layer, 'Downloaded').toDataURL('image/png').split(',')[1];
+      const data = printTools.drawPrintImage(prepared, layer, 'Downloaded').toDataURL('image/png').split(',')[1];
       if (!data) throw new Error('Image unavailable.');
       const bytes = Uint8Array.from(atob(data), value => value.charCodeAt(0));
       file = new Blob([bytes], { type: 'image/png' });
@@ -2399,7 +2539,7 @@ async function downloadPreparedPrf(preview, format) {
 
 async function copyPreparedPrf(preview) {
   try {
-    const canvas = drawPrintImage(preview.prepared, preview.layer, 'Copied');
+    const canvas = printTools.drawPrintImage(preview.prepared, preview.layer, 'Copied');
     const image = new Promise((resolve, reject) => canvas.toBlob(blob => {
       if (blob) resolve(blob);
       else reject(new Error('Image unavailable.'));
@@ -2420,7 +2560,7 @@ printPreview.addEventListener('click', async event => {
     if (!await confirmTransaction({
       title: 'Print this PRF?', message: 'Open the print dialog with the selected template and paper size.', label: 'Print', glyph: 'print',
     }, target)) return;
-    stampPrint(preview.prepared);
+    printTools.stampPrint(preview.prepared);
     window.print();
   } else if (action === 'download-print' && preview.layer && !preview.downloading) {
     const format = printDownloadFormat.value;
@@ -2451,7 +2591,7 @@ printPreview.addEventListener('click', async event => {
   }
 });
 window.addEventListener('beforeprint', () => {
-  if (printReturn) stampPrint(printReturn.prepared);
+  if (printReturn) printTools.stampPrint(printReturn.prepared);
 });
 app.addEventListener('submit', async event => {
   event.preventDefault();
@@ -2480,6 +2620,7 @@ app.addEventListener('submit', async event => {
   }
   if (form.id === 'workforce-search') {
     workforceSearch = values.search.trim();
+    employeePage = staffingPage = 0;
     await openWorkforce('', '', { searchFocus: true });
     return;
   }
@@ -2623,7 +2764,10 @@ scrollTopButton.addEventListener('click', () => {
   }
   window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 });
-document.addEventListener('visibilitychange', () => { void refreshApprovalCount(); });
+document.addEventListener('visibilitychange', () => {
+  void refreshApprovalCount();
+  if (!document.hidden && screen === 'requests' && person && !person.adminOnly) void refreshMyRequestSummary();
+});
 window.addEventListener('scroll', syncScrollControls, { passive: true });
 window.addEventListener('resize', syncScrollControls);
 window.addEventListener('focus', () => { void refreshApprovalCount(); });

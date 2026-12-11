@@ -128,10 +128,18 @@ Deno.serve(async (req: Request) => {
       const offset = values.offset ?? 0;
       if (!Number.isSafeInteger(offset) || offset < 0) return reply({ error: 'Choose a valid page.' }, 400);
       const shownAt = new Date().toISOString();
-      let query = db.from('requests').select('id,number,requester_name,status,submitted_at,position:form->>position', { count: 'exact' })
-        .lte('submitted_at', shownAt);
-      if (startOn) query = query.gte('submitted_at', `${startOn}T00:00:00+08:00`).lt('submitted_at', `${endBefore}T00:00:00+08:00`);
-      const { data, count, error } = await query.order('submitted_at', { ascending: false }).order('id').range(offset, offset + 24);
+      const scoped = () => {
+        let query = db.from('requests').select('id,number,requester_name,status,submitted_at,position:form->>position', { count: 'exact' })
+          .lte('submitted_at', shownAt);
+        if (startOn) query = query.gte('submitted_at', `${startOn}T00:00:00+08:00`).lt('submitted_at', `${endBefore}T00:00:00+08:00`);
+        return query.order('submitted_at', { ascending: false }).order('id');
+      };
+      const { data, count, error, status } = await scoped().range(offset, offset + 24);
+      if (offset > 0 && status === 416 && error?.code === 'PGRST103') {
+        const reset = await scoped().limit(0);
+        if (reset.error) return reply({ error: 'Could not load PRF records.' }, 500);
+        return reply({ rows: [], total: reset.count, shown_at: shownAt });
+      }
       if (error) return reply({ error: 'Could not load PRF records.' }, 500);
       return reply({ rows: data, total: count, shown_at: shownAt });
     }

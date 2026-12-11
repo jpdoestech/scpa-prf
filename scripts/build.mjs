@@ -1,4 +1,4 @@
-import { cp, mkdir, rm } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 
 const url = process.env.PUBLIC_SUPABASE_URL?.trim() ?? '';
@@ -19,6 +19,12 @@ await rm('dist', { recursive: true, force: true });
 await mkdir('dist', { recursive: true });
 for (const name of ['index.html', 'styles.css', 'assets']) {
   await cp(`web/${name}`, `dist/${name}`, { recursive: true });
+}
+if (!demo) {
+  const html = await readFile('dist/index.html', 'utf8');
+  const origin = new URL(url).origin.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+  await writeFile('dist/index.html', html.replace('<link rel="stylesheet"', `<link rel="preconnect" href="${origin}" crossorigin>
+  <link rel="stylesheet"`));
 }
 await build({
   entryPoints: ['web/app.js'],

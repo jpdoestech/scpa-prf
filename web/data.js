@@ -84,7 +84,7 @@ function unwrap(result) {
   return result.data;
 }
 export async function context() {
-  return config.demo ? demoPeople[demoRole] : unwrap(await supabase.rpc('prf_context'));
+  return config.demo ? demoPeople[demoRole] : unwrap(await supabase.rpc('prf_portal_context'));
 }
 
 export async function approverRequestSettings() {
@@ -204,6 +204,12 @@ export async function adminAccounts(values) {
   return unwrap(result);
 }
 
+export async function userPage(directory, search, role, offset, limit, signal) {
+  return unwrap(await supabase.rpc('prf_user_page', {
+    directory, search_query: search, role_filter: role, page_offset: offset, page_size: limit,
+  }).abortSignal(signal));
+}
+
 export async function employeeDirectory() {
   return unwrap(await supabase.rpc('prf_employee_directory'));
 }
@@ -254,8 +260,15 @@ export async function pendingApprovals(id) {
   return result.count;
 }
 
-export async function dashboard({ mode, id, status, search, page, branchIds = [], rowsPerPage = pageSize, inboxStatus = '' }) {
-  const filters = ['', 'active', 'approved', 'closed'];
+export async function myRequestSummary(signal) {
+  if (!config.demo) return unwrap(await supabase.rpc('prf_my_request_summary').abortSignal(signal));
+  const rows = demoRows.filter(mine);
+  return [rows.length, rows.filter(row => ['officer', 'supervisor', 'hrd'].includes(row.status)).length,
+    rows.filter(row => row.status === 'approved').length,
+    rows.filter(row => ['returned', 'disapproved'].includes(row.status)).length];
+}
+
+export async function dashboard({ mode, id, status, search, page, branchIds = [], rowsPerPage = pageSize, inboxStatus = '', signal }) {
   if (config.demo) {
     const demoId = demoPeople[demoRole].id;
     const assigned = r => [r.officer_id, r.supervisor_id, r.hrd_id].includes(demoId);
@@ -269,14 +282,14 @@ export async function dashboard({ mode, id, status, search, page, branchIds = []
       .sort((a, b) => b.submitted_at.localeCompare(a.submitted_at) || a.id.localeCompare(b.id));
     return {
       rows: visible.slice(page * rowsPerPage, (page + 1) * rowsPerPage),
-      total: visible.length, counts: filters.map(s => candidates.filter(r => matches(r, s)).length),
+      total: visible.length,
     };
   }
 
-  function query(s, term = '', head = false) {
+  function query(s, term) {
     let q = supabase.from('requests').select(
-      head ? 'id' : `id,number,requester_name,form,status,submitted_at${mode === 'inbox' ? ',branch_name' : ''}`,
-      { count: 'exact', head },
+      'id,number,requester_name,status,submitted_at,branch_name,position:form->>position,area:form->>area,needed:form->>needed,needed_to:form->>needed_to',
+      { count: 'exact' },
     );
     if (mode !== 'inbox') q = q.eq('requester_id', id);
     else if (s === 'all') q = q.in('branch_id', branchIds);
@@ -290,15 +303,21 @@ export async function dashboard({ mode, id, status, search, page, branchIds = []
     return q;
   }
 
-  const [result, ...counts] = await Promise.all([
-    query(status, search).order('submitted_at', { ascending: false }).order('id')
-      .range(page * rowsPerPage, (page + 1) * rowsPerPage - 1),
-    ...(mode === 'inbox' ? [] : filters.map(s => query(s, '', true))),
-  ]);
-  return {
-    rows: unwrap(result), total: result.count,
-    counts: counts.map(value => { unwrap(value); return value.count; }),
-  };
+  let request = query(status, search).order('submitted_at', { ascending: false }).order('id')
+    .range(page * rowsPerPage, (page + 1) * rowsPerPage - 1);
+  if (signal) request = request.abortSignal(signal);
+  const result = await request;
+  if (page > 0 && result.status === 416 && result.error?.code === 'PGRST103') {
+    let countRequest = query(status, search).limit(0);
+    if (signal) countRequest = countRequest.abortSignal(signal);
+    const reset = await countRequest;
+    unwrap(reset);
+    return { rows: [], total: reset.count };
+  }
+  const rows = unwrap(result).map(({ position, area, needed, needed_to, ...row }) => ({
+    ...row, form: { position, area, needed, needed_to },
+  }));
+  return { rows, total: result.count };
 }
 
 export async function record(id) {
@@ -310,14 +329,16 @@ export async function record(id) {
     }
     return { row, events: row.events };
   }
-  const row = unwrap(await supabase.from('requests').select('*').eq('id', id).maybeSingle());
+  const eventPage = offset => supabase.from('request_events').select('*').eq('request_id', id)
+    .order('id').range(offset, offset + 249);
+  const [request, firstPage] = await Promise.all([
+    supabase.from('requests').select('*').eq('id', id).maybeSingle(), eventPage(0),
+  ]);
+  const row = unwrap(request);
   if (!row) throw new Error('Request unavailable.');
-  const events = [];
-  for (let offset = 0; ; offset += 250) {
-    const batch = unwrap(await supabase.from('request_events').select('*').eq('request_id', id)
-      .order('id').range(offset, offset + 249));
-    events.push(...batch);
-    if (batch.length < 250) break;
+  const events = unwrap(firstPage);
+  for (let offset = 250; events.length === offset; offset += 250) {
+    events.push(...unwrap(await eventPage(offset)));
   }
   return { row, events };
 }
@@ -473,6 +494,12 @@ export async function agencyContext() {
   return config.demo ? null : unwrap(await supabase.rpc('prf_agency_context'));
 }
 
+export async function workforcePage(search, employeeOffset, requestOffset, limit) {
+  return unwrap(await supabase.rpc('prf_workforce_page', {
+    search_query: search, employee_offset: employeeOffset, request_offset: requestOffset, page_size: limit,
+  }));
+}
+
 export async function workforceView(view, id = null, search = '') {
   return unwrap(await supabase.rpc('prf_workforce_view', { view_name: view, item_id: id, search_query: search }));
 }
@@ -494,6 +521,6 @@ export async function saveAgencyAccount(data, id = '') {
   throw new Error(response?.error ?? 'Could not create the agency account.');
 }
 
-export async function agencyUserDirectory() {
-  return unwrap(await supabase.rpc('prf_agency_user_directory'));
+export async function accountViewChoices() {
+  return unwrap(await supabase.rpc('prf_account_view_choices'));
 }

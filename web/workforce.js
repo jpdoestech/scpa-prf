@@ -85,7 +85,7 @@ export function workforceControls({ escape, icon, button, backButton, submitButt
   const closeButton = () => `<div class="actions option-dialog-footer">${button('dismiss-option-dialog','Close','secondary','close','autofocus')}</div>`;
   const saveEntry = (name, data, form, extra = {}) => write(name, { ...values(form), shared: Boolean(form.elements.shared?.checked), ...data, ...extra });
 
-  function employeeDirectory(data, term, admin) {
+  function employeeDirectory(data, term, admin, paging) {
     const employeeRows = data.employees.map((employee, index) => {
       const name = employeeName(employee);
       const summary = [employee.branches?.join(', '), employee.department, employee.position].filter(Boolean).join(' - ');
@@ -93,7 +93,7 @@ export function workforceControls({ escape, icon, button, backButton, submitButt
       const history = data.can_history ? action('employee-history','History','clock',employee.id) : '';
       const manage = data.can_onboard || data.can_status
         ? button('workforce-employee-actions','Manage','secondary','more',`${attrs(employee.id)} aria-label="Manage ${escape(name)}" aria-haspopup="dialog"`) : '';
-      return `<tr role="row"><td role="cell" class="employee-directory-number">${index+1}</td>
+      return `<tr role="row"><td role="cell" class="employee-directory-number">${paging.employeeOffset + index + 1}</td>
         <td role="cell" class="employee-directory-person"><div class="employee-directory-name"><strong>${escape(name)}</strong>
         ${employee.status ? `<span class="badge ${statusClass}">${escape(employee.status)}</span>` : ''}</div>
         ${summary ? `<p class="muted small employee-directory-meta">${escape(summary)}</p>` : ''}</td>
@@ -112,18 +112,19 @@ export function workforceControls({ escape, icon, button, backButton, submitButt
         <span class="search workforce-search-input">${icon('search')}<input id="workforce-search-field" type="search" name="search" value="${escape(term)}" maxlength="100"></span></label>
         <div class="actions">${submitButton('Search','search','secondary')}
           ${term ? action('workforce-clear-search','Clear','close') : ''}</div>
-        <p class="workforce-result-count" role="status">${count} ${count === 1 ? 'employee' : 'employees'} shown</p>
+        <p class="workforce-result-count" role="status">${data.employee_total} ${data.employee_total === 1 ? 'employee' : 'employees'}</p>
       </form>
       ${count ? `<table class="employee-directory-table" role="table" aria-label="Employee directory">
         <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">No.</th><th role="columnheader" scope="col">Employee</th>
           <th role="columnheader" scope="col"><span class="sr-only">Actions</span></th></tr></thead>
         <tbody role="rowgroup">${employeeRows.join('')}</tbody></table>`
         : `<p class="empty">${term ? 'No employees match your search.' : 'No employees are available in this view.'}</p>`}
+      ${paging.employees}
     </section>`;
   }
 
-  function workspace(data, term, admin) {
-    return `${title('Employees')}${employeeDirectory(data,term,admin)}
+  function workspace(data, term, admin, paging) {
+    return `${title('Employees')}${employeeDirectory(data,term,admin,paging)}
       ${data.agency ? `<section class="panel workforce-record-panel" aria-labelledby="workforce-queue-heading">
         <div class="workforce-panel-header"><h2 id="workforce-queue-heading">${icon('inbox')}Staffing requests and pooling</h2></div>
         <div class="workforce-panel-body">${list(data.requests.map(request => `<li><div>
@@ -131,23 +132,21 @@ export function workforceControls({ escape, icon, button, backButton, submitButt
         <span class="badge ${escape(request.status)}">${escape(statuses[request.status])}</span></div>
         <p class="muted small">${[request.number, request.branch_name, request.headcount + ' requested'].filter(Boolean).map(escape).join(' · ')}</p>
         </div>${action('workforce-request','Open staffing','next',request.id)}</li>`),'No scoped pending or approved PRFs.')}</div>
+        ${paging.staffing}
       </section>` : ''}`;
   }
 
-  function accounts(data, requesters, { addAgencyAccount, addRequester }) {
-    const accounts = [...data.accounts, ...requesters.map(account => ({
-      ...account, branches: account.branch_ids ?? [], requester: true,
-    }))].sort((a, b) => a.name.localeCompare(b.name));
+  function accounts(data, { addAgencyAccount, addRequester, pagination = '' }) {
     const branchNames = new Map(branches(data));
     return `<section class="panel agency-user-list" aria-label="Agency user accounts">
       <header class="workforce-panel-header"><h2>${icon('building')}Agency users</h2>
       <div class="actions">${addRequester ? button('new-agency-requester','Add agency requester','secondary','plus') : ''}
       ${addAgencyAccount ? button('workforce-account','Add agency account','primary','plus') : ''}</div></header>
-      ${list(accounts.map(account => `<li><div class="agency-account-identity"><span class="avatar user-avatar" aria-hidden="true">${icon('person')}</span>
+      ${list(data.accounts.map(account => `<li><div class="agency-account-identity"><span class="avatar user-avatar" aria-hidden="true">${icon('person')}</span>
       <div><strong>${escape(account.name)}</strong><p class="muted small">${escape(account.email)}</p>
       <p class="muted small">${escape(roles[account.role])} · ${escape(account.branches.map(id => branchNames.get(id) ?? id).join(', ') || 'No branches')}</p></div></div>
       <span class="badge ${account.active ? 'approved' : 'option-inactive'}">${account.active ? 'Active' : 'Inactive'}</span>
-      ${button(account.requester ? 'manage-user' : 'workforce-account','Manage','secondary row-button','edit',`${attrs(account.id)} aria-label="Manage ${escape(account.name)}"`)}</li>`),'No agency accounts in scope.')}</section>`;
+      ${button(account.requester ? 'manage-user' : 'workforce-account','Manage','secondary row-button','edit',`${attrs(account.id)} aria-label="Manage ${escape(account.name)}"`)}</li>`),'No agency accounts in scope.')}${pagination}</section>`;
   }
 
   function staffing(data, inDetails = false) {
