@@ -11,7 +11,7 @@ const permissions = {
   pool: 'Manage private candidate shortlist', share: 'Share employee remarks with SCPA',
 };
 const roles = {
-  employee: 'Officer/Agent', coordinator: 'Coordinator', supervisor: 'Supervisor', hrd: 'HRD',
+  employee: 'Officer/Agent', coordinator: 'Agency Coordinator', agency_supervisor: 'Agency Supervisor', supervisor: 'Supervisor Approver', hrd: 'HRD Approver',
   other: 'Other staff', agency_admin: 'Agency Admin', agency_staff: 'Agency Staff',
 };
 
@@ -134,13 +134,20 @@ export function workforceControls({ escape, icon, button, backButton, submitButt
       </section>` : ''}`;
   }
 
-  function accounts(data) {
+  function accounts(data, requesters = [], superAdmin = false) {
+    const accounts = [...data.accounts, ...requesters.map(account => ({
+      ...account, branches: account.branch_ids ?? [], requester: true,
+    }))].sort((a, b) => a.name.localeCompare(b.name));
     const branchNames = new Map(branches(data));
-    return `<section class="panel request-panel agency-user-list" aria-label="Agency user accounts"><div class="heading"><h2>Agency users</h2>
-      ${action('workforce-account','Add agency account','plus')}</div>
-      ${list(data.accounts.map(account => `<li><div><strong>${escape(account.name)}</strong><p class="muted small">${escape(account.email)} · ${roles[account.role]} · ${account.active ? 'Active' : 'Inactive'}</p>
-      <p class="muted small">${escape(account.branches.map(id => branchNames.get(id) ?? id).join(', '))}</p>
-      </div>${action('workforce-account','Manage','edit',account.id)}</li>`),'No agency accounts in scope.')}</section>`;
+    return `<section class="panel agency-user-list" aria-label="Agency user accounts">
+      <header class="workforce-panel-header"><h2>${icon('building')}Agency users</h2>
+      <div class="actions">${superAdmin ? button('new-agency-requester','Add agency requester','secondary','plus') : ''}
+      ${button('workforce-account','Add agency account','primary','plus')}</div></header>
+      ${list(accounts.map(account => `<li><div class="agency-account-identity"><span class="avatar user-avatar" aria-hidden="true">${icon('person')}</span>
+      <div><strong>${escape(account.name)}</strong><p class="muted small">${escape(account.email)}</p>
+      <p class="muted small">${escape(roles[account.role])} · ${escape(account.branches.map(id => branchNames.get(id) ?? id).join(', ') || 'No branches')}</p></div></div>
+      <span class="badge ${account.active ? 'approved' : 'option-inactive'}">${account.active ? 'Active' : 'Inactive'}</span>
+      ${button(account.requester ? 'manage-user' : 'workforce-account','Manage','secondary row-button','edit',`${attrs(account.id)} aria-label="Manage ${escape(account.name)}"`)}</li>`),'No agency accounts in scope.')}</section>`;
   }
 
   function staffing(data, inDetails = false) {

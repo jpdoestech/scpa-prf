@@ -7,6 +7,7 @@ export const pageSize = 10;
 const demoPeople = {
   employee: { id: 'demo-employee', name: 'Mika Reyes', branch: 'Metro Manila', approver: true, role: 'employee' },
   coordinator: { id: 'demo-coordinator', name: 'Jemarie Balunos', branch: 'Metro Manila', approver: false, role: 'coordinator' },
+  agency_supervisor: { id: 'demo-agency-supervisor', name: 'Jose P. Rizal', branch: 'Metro Manila', approver: false, role: 'agency_supervisor' },
   supervisor: { role: 'supervisor', id: 'demo-supervisor', name: 'Alex Garcia', branch: 'Metro Manila', approver: true, canOverrideApproval: true },
   hrd: { id: 'demo-hrd', name: 'Jamie Santos', branch: 'Main Office', approver: true, role: 'hrd', canOverrideApproval: true },
 };
@@ -164,7 +165,7 @@ export async function requestOptions() {
   try { Object.assign(demoOptions, JSON.parse(localStorage.getItem(demoOptionsKey))); } catch {
     // The demo remains usable without browser storage.
   }
-  return { ...demoOptions, officers: [{ id: demoPeople.employee.id, name: demoPeople.employee.name, branches: ['Metro Manila'] }] };
+  return { ...demoOptions, officers: [{ id: demoPeople.employee.id, name: demoPeople.employee.name, code: 'MR', branches: ['Metro Manila'] }] };
 }
 
 export async function optionDirectory(kind) {
@@ -211,7 +212,7 @@ export async function saveEmployeeBranches(id, branches) {
 }
 
 function approvalScope(query, id, view) {
-  const officer = `officer_id.eq.${id}`;
+  const officer = `officer_ids.cs.{${id}}`;
   const supervisor = `supervisor_ids.cs.{${id}}`;
   const hrd = `hrd_ids.cs.{${id}}`;
   if (view === 'override') return query.neq('requester_id', id).or(
@@ -221,6 +222,30 @@ function approvalScope(query, id, view) {
     : `and(status.eq.officer,${officer}),and(status.eq.supervisor,${supervisor}),and(status.eq.hrd,${hrd})`);
 }
 
+export async function saveOfficerAutoApproval(enabled) {
+  if (config.demo) { demoPeople.employee.officerAutoApprove = enabled; return; }
+  unwrap(await supabase.rpc('prf_set_officer_auto_approval', { enabled }));
+}
+
+export async function unreadAgencyRequests(id) {
+  if (config.demo) return demoRows.filter(row => row.notified_officer_ids?.includes(id) && !row.read_officer_ids?.includes(id)).length;
+  const result = await supabase.from('requests').select('id', { count: 'exact', head: true })
+    .contains('notified_officer_ids', [id]).not('read_officer_ids', 'cs', `{${id}}`);
+  unwrap(result);
+  return result.count;
+}
+
+export async function markAgencyRequestRead(row, id) {
+  if (!row.notified_officer_ids?.includes(id) || row.read_officer_ids?.includes(id)) return false;
+  if (config.demo) {
+    const saved = demoRows.find(request => request.id === row.id);
+    if (saved) (saved.read_officer_ids ??= []).push(id);
+    saveDemo();
+  }
+  else unwrap(await supabase.rpc('prf_mark_agency_request_read', { request_id: row.id }));
+  return true;
+}
+
 export async function pendingApprovals(id) {
   if (config.demo) return demoRows.filter(queue).length;
   const result = await approvalScope(supabase.from('requests').select('id', { count: 'exact', head: true }), id);
@@ -228,14 +253,14 @@ export async function pendingApprovals(id) {
   return result.count;
 }
 
-export async function dashboard({ mode, id, status, search, page, rowsPerPage = pageSize, inboxStatus = '' }) {
+export async function dashboard({ mode, id, status, search, page, branchIds = [], rowsPerPage = pageSize, inboxStatus = '' }) {
   const filters = ['', 'active', 'approved', 'closed'];
   if (config.demo) {
     const demoId = demoPeople[demoRole].id;
     const assigned = r => [r.officer_id, r.supervisor_id, r.hrd_id].includes(demoId);
     const override = r => demoPeople[demoRole].canOverrideApproval && skippedApproval(r, demoId);
-    const candidates = demoRows.filter(mode === 'inbox' ? ({ assigned, override }[status] ?? queue) : mine);
-    const matches = (r, s) => !s || ['assigned', 'override'].includes(s) || r.status === s ||
+    const candidates = demoRows.filter(mode === 'inbox' ? ({ assigned, override, all: r => r.branch_name === demoPeople[demoRole].branch, tagged: r => r.notified_officer_ids?.includes(demoId) }[status] ?? queue) : mine);
+    const matches = (r, s) => !s || ['assigned', 'override', 'all', 'tagged'].includes(s) || r.status === s ||
       (s === 'active' && ['officer', 'supervisor', 'hrd'].includes(r.status)) ||
       (s === 'closed' && ['returned', 'disapproved'].includes(r.status));
     const visible = candidates.filter(r => matches(r, status) && (mode !== 'inbox' || !inboxStatus || r.status === inboxStatus) &&
@@ -252,12 +277,13 @@ export async function dashboard({ mode, id, status, search, page, rowsPerPage = 
       head ? 'id' : `id,number,requester_name,form,status,submitted_at${mode === 'inbox' ? ',branch_name' : ''}`,
       { count: 'exact', head },
     );
-    q = mode === 'inbox'
-      ? approvalScope(q, id, s)
-      : q.eq('requester_id', id);
+    if (mode !== 'inbox') q = q.eq('requester_id', id);
+    else if (s === 'all') q = q.in('branch_id', branchIds);
+    else if (s === 'tagged') q = q.contains('notified_officer_ids', [id]);
+    else q = approvalScope(q, id, s);
     if (s === 'active') q = q.in('status', ['officer', 'supervisor', 'hrd']);
     else if (s === 'closed') q = q.in('status', ['returned', 'disapproved']);
-    else if (s && !['assigned', 'override'].includes(s)) q = q.eq('status', s);
+    else if (s && !['assigned', 'override', 'all', 'tagged'].includes(s)) q = q.eq('status', s);
     if (mode === 'inbox' && inboxStatus) q = q.eq('status', inboxStatus);
     if (term) q = q.ilike('search_text', `%${term.replace(/[\\%_]/g, '\\$&')}%`);
     return q;
@@ -277,7 +303,8 @@ export async function dashboard({ mode, id, status, search, page, rowsPerPage = 
 export async function record(id) {
   if (config.demo) {
     const row = demoRows.find(r => r.id === id);
-    if (!row || ![row.requester_id, row.officer_id, row.supervisor_id, row.hrd_id].includes(demoPeople[demoRole].id)) {
+    if (!row || ![row.requester_id, ...(row.notified_officer_ids ?? []), row.officer_id, row.supervisor_id, row.hrd_id].includes(demoPeople[demoRole].id)
+      && !(['supervisor', 'hrd'].includes(demoRole) && row.branch_name === demoPeople[demoRole].branch)) {
       throw new Error('Request unavailable.');
     }
     return { row, events: row.events };
@@ -376,20 +403,23 @@ export async function submit({ id, form, version }) {
   let row = demoRows.find(r => r.id === id);
   const at = new Date().toISOString();
   const action = row ? (row.status === 'returned' ? 'resubmitted' : 'edited') : 'submitted';
-  if (!row && !['employee', 'coordinator'].includes(demoRole)) throw new Error('Switch to Officer/Agent or Coordinator to submit a sample request.');
+  if (!row && !['employee', 'coordinator', 'agency_supervisor'].includes(demoRole)) throw new Error('Switch to Officer/Agent or an agency requester to submit a sample request.');
   if (row && (!canEditRequest(row, demoPeople[demoRole].id) || row.version !== version)) {
     throw new Error('This request has changed. Refresh it before submitting.');
   }
-  const { branch, officer_id: officerId, ...details } = form;
-  const delegate = row?.officer_id ?? officerId;
-  if (demoRole === 'coordinator' && (delegate !== demoPeople.employee.id || branch !== 'Metro Manila')) {
+  const { branch, officer_ids: officerIds, officer_id: officerId, ...details } = form;
+  const agencyRequester = ['coordinator', 'agency_supervisor'].includes(demoRole);
+  const delegate = row?.officer_id ?? officerIds?.[0] ?? officerId;
+  if (agencyRequester && ((delegate && delegate !== demoPeople.employee.id) || branch !== 'Metro Manila')) {
     throw new Error('Choose an assigned Officer/Agent for this branch.');
   }
   if (!row) {
     row = { ...demoNames, id, number: null,
       submitted_at: at, version: 0, events: [] };
-    if (delegate) Object.assign(row, { requester_id: demoPeople.coordinator.id, officer_id: delegate,
-      officer_name: demoPeople.employee.name, requester_name: `${demoPeople.coordinator.name} (${demoPeople.employee.name})` });
+    if (agencyRequester) Object.assign(row, { requester_id: demoPeople[demoRole].id,
+      requester_name: demoPeople[demoRole].name, notified_officer_ids: [demoPeople.employee.id] });
+    if (delegate) Object.assign(row, { officer_id: delegate, officer_ids: [delegate],
+      officer_name: demoPeople.employee.name, requester_name: `${demoPeople[demoRole].name} (${demoPeople.employee.name})` });
     demoRows.unshift(row);
   }
   const changes = {};
@@ -403,8 +433,8 @@ export async function submit({ id, form, version }) {
     }
   }
   if (branch) row.branch_name = branch;
-  Object.assign(row, { form: details, status: row.officer_id ? 'officer' : 'supervisor',
-    version: row.version + 1, updated_at: at, officer_at: null, supervisor_at: null, hrd_at: null });
+  Object.assign(row, { form: details, status: row.officer_id && !demoPeople.employee.officerAutoApprove ? 'officer' : 'supervisor',
+    version: row.version + 1, updated_at: at, officer_at: row.officer_id && demoPeople.employee.officerAutoApprove ? at : null, supervisor_at: null, hrd_at: null });
   row.events.push({ action, actor_name: demoPeople[demoRole].name, stage: 'requester', occurred_at: at, changes });
   saveDemo();
   return row;

@@ -1,6 +1,6 @@
 # SCPA Personnel Requisition System
 
-SCPA Officer/Agent accounts can submit personnel requests from a phone or desktop. Coordinators can submit on behalf of an assigned Officer/Agent. Requesters can see the next approver and the dated decision history. The PRF print button fills a SCPA-branded copy of the supplied form for A4 or Letter.
+SCPA Officer/Agent accounts can submit personnel requests from a phone or desktop. Agency Coordinators and Agency Supervisors can submit directly or on behalf of assigned Officer/Agents. Requesters can see the next approver and the dated decision history. The PRF print button fills a SCPA-branded copy of the supplied form for A4 or Letter.
 
 ## Try the sample
 
@@ -33,7 +33,9 @@ Use the shared `data-search-select` control for searchable directories. Choosing
 **Date needed** requires a **From** date. Leave **To** blank for a single date. If provided, **To** must be on or after **From**.
 
 - The super admin assigns branches to Supervisors, HRD approvers, Officer/Agent accounts, and Coordinators. Supervisors and HRD can update Officer/Agent branch membership within their own branches.
-- The super admin assigns Officer/Agent accounts to each Coordinator and sets whether the Officer/Agent step requires review or is auto-approved. The Coordinator selects an assigned Officer/Agent for the request’s branch. Supervisor and HRD routing follows the selected Officer/Agent’s profile.
+- Under **Users → Agency users → Add agency requester**, the super admin can create Agency Coordinators and Agency Supervisors, assign branches and Officer/Agents, and choose whether linked requests require Officer/Agent approval. On a new request, an agency requester can select zero, one, or several Officer/Agents in the selected branch. Every Officer/Agent in the branch receives an in-app notification. When the step is required, any one of the selected Officer/Agents can approve. A selected Officer/Agent can enable automatic approval under **Settings**.
+- If no Officer/Agent is selected or the selected accounts have different approvers, the PRF goes to the branch’s designated Supervisor Approver and HRD Approver. Where a branch has several eligible approvers for a stage, a default must be designated for that stage. Multiple selected Officer/Agents are printed using their unique account codes. Super admins can edit the generated code in **Manage account**.
+- **Approval inbox → All branch requests** lets Supervisor Approvers and HRD Approvers browse requests in their assigned branches at any stage. Assignment and override permissions still control who can act.
 - Super admins can use **Users → Manage account → Delete account** to remove a user’s Supabase sign-in, PRF profile, and avatar. Super-admin accounts and accounts linked to PRF history are protected from this action.
 - **Users → Manage PRF records** lets super admins delete selected PRFs or all matches for a day, month, or year by Manila submission date. Deletion removes the matched PRFs, their history, and queued sync entries. Copies already exported to files or Google Sheets are separate.
 - Super admins use **Users → Print templates** to enable the **Original PRF**, **Wrapped PRF**, or both. The Original PRF is the default. When both are enabled, users choose a layout in **Print/Export PRF** before printing, downloading, or copying. The super admin can toggle **Show logo** and **Show status watermark** for both templates. **Show logo** starts off and **Show status watermark** starts on. Both apply to the preview, printouts, PDF and PNG downloads, and copied images.
@@ -50,7 +52,7 @@ Use the shared `data-search-select` control for searchable directories. Choosing
 ## Agency staffing and employee history
 
 - The SCPA super admin opens **Users → Agency users** to create Agency Admins and assign branches. Agency Admins can create and manage Agency Staff with branches in their scope.
-- In **Users → SCPA users**, the Super Admin can enable **Allow SCPA user management** for an individual Supervisor or HRD approver. They can then create, edit, and deactivate Officer/Agent and Coordinator accounts whose branches are within their own scope.
+- In **Users → Client users**, the Super Admin can enable **Allow SCPA user management** for an individual Supervisor or HRD approver. They can then create, edit, and deactivate Officer/Agent and agency requester accounts whose branches are within their own scope.
 - **Employees → Employee access** lets the super admin set role defaults and user overrides for employee fields, history, and staffing actions. The birthday field and substitution requests start off for client roles. User overrides replace the selected role defaults within the user's assigned branches.
 - Agency users can add employees or import a CSV in batches of up to 200 records. First and last name are required. Legacy PRF numbers can be stored without a linked request. Activate an employee before deploying them.
 - The staffing queue shows pending PRFs for private pooling and approved PRFs for deployment. Assign employees by slot against the approved headcount. Authorized SCPA users can ask the agency for substitution or relief in **Request details**.

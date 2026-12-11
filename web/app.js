@@ -1,5 +1,5 @@
 import {
-  config, supabase, context, adminAccounts, dashboard, pendingApprovals, record, requestOptions,
+  config, supabase, context, adminAccounts, dashboard, pendingApprovals, record, requestOptions, unreadAgencyRequests, markAgencyRequestRead, saveOfficerAutoApproval,
   optionDirectory, editRequestOption, addRequestOption, submit, decide, listDrafts, readDraft, saveDraft, deleteDraft, submitDraft, setDemoRole, currentDemoRole,
   pageSize, saveOwnName, updateOwnPassword, loadOwnPhoto, saveOwnPhoto, employeeDirectory, saveEmployeeBranches,
   printSettings, savePrintSettings, approverRequestSettings, saveApproverRequestSettings, agencyContext, workforceView, workforceWrite, saveAgencyAccount, agencyUserDirectory,
@@ -123,23 +123,33 @@ const adminDisplayName = () => {
   return typeof name === 'string' && name.trim() ? name.trim().slice(0, 100) : 'PRF super admin';
 };
 
+let agencyUnreadCount = 0;
 function renderApprovalCount() {
+  const agencyBadge = document.getElementById('pending-agency-count');
+  if (agencyBadge) {
+    agencyBadge.hidden = !agencyUnreadCount;
+    agencyBadge.textContent = agencyUnreadCount;
+  }
+  const agencyButton = document.querySelector('[data-action="agency-requests"]');
+  if (agencyButton) agencyButton.querySelector('[data-agency-unread]').textContent = agencyUnreadCount ? ` (${agencyUnreadCount} new)` : '';
   const count = document.getElementById('inbox-approval-count');
   if (count) count.textContent = approvalCount;
   const badge = document.getElementById('pending-approval-count');
   if (!badge) return;
   const message = approvalCount === 1 ? '1 request awaiting your approval' : `${approvalCount} requests awaiting your approval`;
   const summary = document.getElementById('pending-approval-summary');
-  if (summary.textContent === message) return;
+  const description = agencyUnreadCount ? `${message}. ${agencyUnreadCount} new agency requests.` : message;
+  if (summary.textContent === description) return;
   badge.hidden = !approvalCount;
   badge.textContent = approvalCount || '';
-  summary.textContent = message;
+  summary.textContent = description;
 }
 
 function resetApprovalCount() {
   ++approvalRevision;
   approvalLoading = false;
   approvalCount = 0;
+  agencyUnreadCount = 0;
 }
 
 async function refreshApprovalCount(force = false) {
@@ -147,9 +157,12 @@ async function refreshApprovalCount(force = false) {
   const revision = ++approvalRevision;
   approvalLoading = true;
   try {
-    const count = await pendingApprovals(person.id);
+    const [count, unread] = await Promise.all([
+      pendingApprovals(person.id), person.role === 'employee' ? unreadAgencyRequests(person.id) : 0,
+    ]);
     if (revision !== approvalRevision) return;
     approvalCount = count ?? 0;
+    agencyUnreadCount = unread ?? 0;
     renderApprovalCount();
   } catch { /* Retry on the next scheduled refresh. */ }
   finally { if (revision === approvalRevision) approvalLoading = false; }
@@ -235,6 +248,7 @@ function renderFrame(content) {
   const nav = (name, label, glyph) => `<button data-action="${name}" ${section === name ? 'aria-current="page"' : ''}
     ${name === 'inbox' ? 'aria-describedby="pending-approval-summary"' : ''}><span class="nav-icon">${icon(glyph)}</span><span>${label}</span>
     ${name === 'inbox' ? '<span id="pending-approval-count" class="pending-count" aria-hidden="true" hidden></span>' : ''}
+    ${name === 'inbox' && person.role === 'employee' ? '<span id="pending-agency-count" class="pending-count agency-unread-count" aria-hidden="true" hidden></span>' : ''}
   </button>`;
   app.innerHTML = `<div class="frame"><aside class="sidebar">${appTitle}
     <nav class="nav" aria-label="Main navigation">${showMyRequests() ? nav('requests', 'My requests', 'list') : ''}
@@ -244,7 +258,7 @@ function renderFrame(content) {
     ${person.approver || person.superAdmin ? '<span id="pending-approval-summary" class="sr-only" role="status"></span>' : ''}
     <header class="page-top"><div class="account">
       ${config.demo ? `<select id="demo-role" aria-label="Demo role">
-        ${Object.entries({ employee: 'Officer/Agent', coordinator: 'Coordinator', supervisor: 'Supervisor', hrd: 'HRD' })
+        ${Object.entries({ employee: 'Officer/Agent', coordinator: 'Agency Coordinator', agency_supervisor: 'Agency Supervisor', supervisor: 'Supervisor Approver', hrd: 'HRD Approver' })
           .map(([key, label]) => `<option value="${key}" ${key === currentDemoRole() ? 'selected' : ''}>${label}</option>`).join('')}
       </select>${button('settings', '', 'secondary demo-settings', 'sliders', 'aria-label="Settings" title="Settings" aria-haspopup="dialog"')}` : `<details class="account-menu">
         <summary class="button secondary profile-button" aria-label="Account menu">
@@ -346,9 +360,19 @@ async function openSettings(trigger) {
   if (menu) menu.open = false;
   const result = await optionDialog('Settings', `<div class="profile-settings">
     <p id="option-dialog-description">Choose how closely list rows are spaced in this browser.</p>
-    <h3 id="list-density-heading">List density</h3>${densityControl()}</div>
+    <h3 id="list-density-heading">List density</h3>${densityControl()}
+    ${person.role === 'employee' ? `<label class="branch-check"><input type="checkbox" name="officer-auto-approval" ${person.officerAutoApprove ? 'checked' : ''}>
+      <span><strong>Auto-approve Officer/Agent review</strong><small>Applies to future submissions that name you. Supervisor and HRD review still follow.</small></span></label>` : ''}</div>
     ${optionDialogFooter('apply', 'Apply', 'check')}`, launcher,
-    { compact: true, alert: false, save: form => new FormData(form).get('list-density') });
+    { compact: true, alert: false, save: async form => {
+      const settings = new FormData(form);
+      const enabled = settings.has('officer-auto-approval');
+      if (person.role === 'employee' && enabled !== Boolean(person.officerAutoApprove)) {
+        await saveOfficerAutoApproval(enabled);
+        person.officerAutoApprove = enabled;
+      }
+      return settings.get('list-density');
+    } });
   if (!result) return;
   compact = result.value === 'compact';
   app.querySelector('.page').dataset.density = result.value;
@@ -378,7 +402,8 @@ function listView() {
     <div class="actions">${person.canManageOptions ? button('request-options', '<span class="request-options-label">Request options</span>', inbox ? 'secondary inbox-options' : 'secondary', 'sliders', 'aria-label="Request options" title="Request options"') : ''}
       ${inbox || person.adminOnly ? '' : button('drafts', 'Drafts', 'secondary', 'archive')
         + (canStartRequest() ? button('new', '<span class="new-request-label">New request</span>', 'primary new-request-launch', 'plus', 'aria-label="New request" title="New request"') : '')}</div>
-    ${inbox ? '<p class="inbox-count"><strong id="inbox-approval-count"></strong> awaiting review</p>' : ''}</div>
+    ${inbox ? '<p class="inbox-count"><strong id="inbox-approval-count"></strong> awaiting review</p>' : ''}
+    ${inbox && person.role === 'employee' ? `<div class="actions">${button('agency-requests', '<span>Agency requests<span data-agency-unread></span></span>', 'secondary', 'list')}</div>` : ''}</div>
     ${person.adminOnly ? `<section class="panel panel-content profile-setup">
       <h2>Set up your staff profile</h2><p>${inbox
         ? 'Add your staff profile and have requests assigned to you as an approver.'
@@ -394,6 +419,8 @@ function listView() {
       <div id="request-filters" class="request-filters">
       ${inbox ? `<select id="filter" aria-label="Approval inbox view">
         <option value="">My review queue</option><option value="assigned" ${filter === 'assigned' ? 'selected' : ''}>All assigned</option>
+        ${branchApprover() ? `<option value="all" ${filter === 'all' ? 'selected' : ''}>All branch requests</option>` : ''}
+        ${person.role === 'employee' ? `<option value="tagged" ${filter === 'tagged' ? 'selected' : ''}>Agency requests</option>` : ''}
         ${person.canOverrideApproval ? `<option value="override" ${filter === 'override' ? 'selected' : ''}>Can override</option>` : ''}
       </select><select id="inbox-status" aria-label="Approval inbox status">
         <option value="">All statuses</option>${Object.entries(statusOptions).map(([value, label]) =>
@@ -427,7 +454,7 @@ function renderList() {
     return;
   }
   const inbox = screen === 'inbox';
-  const action = inbox && filter !== 'assigned' ? 'Review' : 'Open';
+  const action = inbox && ['', 'override'].includes(filter) ? 'Review' : 'Open';
   target.innerHTML = `<table class="data-table request-table request-table-with-submitted${inbox ? ' inbox-table' : ''}" role="table" aria-label="${inbox ? 'Approval inbox' : 'My requests'}">
     <thead role="rowgroup"><tr role="row">${inbox ? '' : '<th scope="col" role="columnheader">PRF number</th>'}
       <th scope="col" role="columnheader">Position / ${inbox ? 'requester' : 'assigned area'}</th>
@@ -452,7 +479,7 @@ function renderList() {
 async function refreshList() {
   const revision = ++listRevision;
   try {
-    const next = await dashboard({ mode: screen, id: person.id, status: filter, inboxStatus, search, page, rowsPerPage });
+    const next = await dashboard({ mode: screen, id: person.id, branchIds: person.branchIds, status: filter, inboxStatus, search, page, rowsPerPage });
     if (revision !== listRevision || !['inbox', 'requests'].includes(screen)) return;
     if (!next.rows.length && page > 0 && next.total > 0) {
       page = Math.floor((next.total - 1) / rowsPerPage);
@@ -539,21 +566,24 @@ let adminRole = '';
 let adminLauncher = '';
 let adminDirty = false;
 let prfRecordReview;
-const roleLabels = { employee: 'Officer/Agent', coordinator: 'Coordinator', supervisor: 'Supervisor', hrd: 'HRD approver', other: 'Other staff' };
+const agencyRequester = role => ['coordinator', 'agency_supervisor'].includes(role);
+const branchApprover = () => ['supervisor', 'hrd'].includes(person.role);
+const roleLabels = { agency_supervisor: 'Agency Supervisor', employee: 'Officer/Agent', coordinator: 'Agency Coordinator', supervisor: 'Supervisor Approver', hrd: 'HRD Approver', other: 'Other staff' };
 const userRole = account => account.superAdmin ? 'Super admin' : roleLabels[account.role] ?? 'Unassigned';
 const accountAccessBadge = account => `<span class="badge ${account.active === true ? 'approved' : account.active === false ? 'disapproved' : ''}">${account.active === true ? 'Active' : account.active === false ? 'Inactive' : 'Profile pending'}</span>`;
 
 function renderUserRows() {
   const fullDirectory = canManageScpaUsers();
   const term = adminSearch.trim().toLowerCase();
-  const matches = managedAccounts.filter(account =>
+  const clientAccounts = person.superAdmin ? managedAccounts.filter(account => !agencyRequester(account.role)) : managedAccounts;
+  const matches = clientAccounts.filter(account =>
     (!person.superAdmin || !adminRole || userRole(account) === adminRole) &&
     [account.name, account.email, account.branch, person.superAdmin ? userRole(account) : '']
       .filter(Boolean).join(' ').toLowerCase().includes(term));
   const count = document.getElementById('user-count');
-  count.textContent = matches.length === managedAccounts.length
+  count.textContent = matches.length === clientAccounts.length
     ? `${matches.length} ${matches.length === 1 ? 'account' : 'accounts'}`
-    : `${matches.length} of ${managedAccounts.length} accounts`;
+    : `${matches.length} of ${clientAccounts.length} accounts`;
   document.getElementById('user-results').innerHTML = matches.length ? matches.map(account => {
     const label = account.name || (account.superAdmin ? 'Super administrator' : account.email);
     const action = fullDirectory && account.manageable !== false ? 'Manage' : 'Edit branches';
@@ -565,7 +595,7 @@ function renderUserRows() {
       ${fullDirectory ? `<td class="user-status" role="cell">${accountAccessBadge(account)}</td>` : ''}
       <td class="data-action" role="cell">${button('manage-user', action, 'secondary row-button', 'edit',
         `data-id="${escape(account.id)}" aria-label="${action}${person.superAdmin ? '' : ' for'} ${escape(label)}"`)}</td></tr>`;
-  }).join('') : `<tr class="empty-row" role="row"><td class="empty" role="cell" colspan="${fullDirectory ? 5 : 3}">${managedAccounts.length
+  }).join('') : `<tr class="empty-row" role="row"><td class="empty" role="cell" colspan="${fullDirectory ? 5 : 3}">${clientAccounts.length
     ? 'No accounts match these filters.' : 'No accounts are available.'}</td></tr>`;
 }
 
@@ -602,9 +632,9 @@ function renderEmployeeBranches(account, branches) {
     </section>`;
 }
 
-function renderAccountForm(account, approvers, branches, branchField) {
+function renderAccountForm(account, approvers, branches, branchField, defaultRole = '') {
   const creating = !account;
-  const current = account ?? {};
+  const current = account ?? { role: defaultRole };
   const assigned = current.branch_ids ?? (current[branchField] ? [current[branchField]] : []);
   const selected = (key, value) => current[key] === value ? 'selected' : '';
   const officerIds = current.officer_ids ?? [];
@@ -632,7 +662,7 @@ function renderAccountForm(account, approvers, branches, branchField) {
           ${field('account-name', 'Full name', `<input name="name" value="${escape(current.name)}" maxlength="100" required>`)}
           ${creating ? field('account-email', 'Email', '<input type="email" name="email" maxlength="254" autocomplete="off" required>') : ''}
           <input type="hidden" name="branch_id" value="${escape(current.branch_id)}">
-          ${field('account-role', 'Role', `<select name="role" required><option value="">Choose a role</option>${Object.entries(roleLabels).filter(([id]) => person.superAdmin || ['employee','coordinator'].includes(id))
+          ${field('account-role', 'Role', `<select name="role" required><option value="">Choose a role</option>${Object.entries(roleLabels).filter(([id]) => person.superAdmin || ['employee','coordinator','agency_supervisor'].includes(id))
             .map(([id, label]) => `<option value="${id}" ${selected('role', id)}>${label}</option>`).join('')}</select>`)}
           ${creating ? '' : field('account-active', 'PRF access', `<select name="active"><option value="true"${current.active !== false ? ' selected' : ''}>Active</option><option value="false"${current.active === false ? ' selected' : ''}>Inactive</option></select>`)}
           ${creating ? password('Initial password') : ''}
@@ -645,20 +675,24 @@ function renderAccountForm(account, approvers, branches, branchField) {
           </label>
           <label class="branch-check approval-override-control wide" data-approver-permission ${['supervisor','hrd'].includes(current.role) ? '' : 'hidden'}>
             <input type="checkbox" name="can_manage_scpa_users" ${current.can_manage_scpa_users ? 'checked' : ''}>
-            <span><strong>Allow SCPA user management</strong><small>Can create, edit, and deactivate Officer/Agent and Coordinator accounts within assigned branches.</small></span>
+            <span><strong>Allow SCPA user management</strong><small>Can create, edit, and deactivate Officer/Agent and agency requester accounts within assigned branches.</small></span>
           </label>` : ''}
-          <div class="field-grid account-rosters" data-approval-rosters ${current.role === 'coordinator' ? 'hidden' : ''}>
+          <div data-officer-code ${current.role === 'employee' ? '' : 'hidden'}>
+            ${field('officer-code', 'Officer/Agent code', `<input name="officer_code" value="${escape(current.officer_code ?? '')}" maxlength="16" pattern="[A-Za-z0-9]+"
+              placeholder="Generated from initials" aria-describedby="officer-code-help"><small id="officer-code-help">Use letters and numbers. Leave blank to keep or generate the code.</small>`)}
+          </div>
+          <div class="field-grid account-rosters" data-approval-rosters ${agencyRequester(current.role) ? 'hidden' : ''}>
             ${approver('Assigned supervisors', 'supervisor')}
             ${approver('Assigned HRD approvers', 'hrd')}
             <p class="muted small wide">One assigned approver per stage can act within the request’s branch.</p>
           </div>
-          <div class="account-assignment-fields" data-coordinator-profile ${current.role === 'coordinator' ? '' : 'hidden'}>
+          <div class="account-assignment-fields" data-coordinator-profile ${agencyRequester(current.role) ? '' : 'hidden'}>
             ${assignmentChecklist('officer_ids', 'Assigned Officer/Agent accounts', officers, officerIds, 'wide', true)}
             <p class="muted small wide" data-no-officers hidden>No active Officer/Agent accounts share the selected branches.</p>
             ${field('officer-approval', 'Officer/Agent approval', `<select name="require_officer_approval">
               <option value="true">Require approval</option>
               <option value="false" ${current.require_officer_approval === false ? 'selected' : ''}>Auto-approve this step</option>
-            </select><small>Requests use the selected Officer/Agent’s Supervisor and HRD approvers.</small>`, 'wide')}
+            </select><small>When selections share the same approvers, the request uses that route. Otherwise it uses the branch defaults.</small>`, 'wide')}
           </div>
         </div></fieldset><div class="actions">${creating ? submitButton('Create account', 'plus') : submitButton('Save changes', 'check')}</div>
       </form></section>
@@ -671,7 +705,9 @@ function renderAccountForm(account, approvers, branches, branchField) {
 }
 
 function updateCoordinatorProfile(form) {
-  const isCoordinator = form.elements.role.value === 'coordinator';
+  const isCoordinator = agencyRequester(form.elements.role.value);
+  form.querySelector('[data-officer-code]').hidden = form.elements.role.value !== 'employee';
+  form.elements.officer_code.disabled = form.elements.role.value !== 'employee';
   const panel = form.querySelector('[data-coordinator-profile]');
   panel.hidden = !isCoordinator;
   form.querySelector('[data-approval-rosters]').hidden = isCoordinator;
@@ -705,8 +741,11 @@ async function openAccountPicker(trigger) {
   if (inputs.some(input => input.checked !== selected.has(input.value))) {
     inputs.forEach(input => { input.checked = selected.has(input.value); });
     updateAssignmentCount(source);
-    updateCoordinatorProfile(trigger.form);
-    adminDirty = true;
+    if (trigger.form.id === 'request-form') requestDirty = true;
+    else {
+      updateCoordinatorProfile(trigger.form);
+      adminDirty = true;
+    }
   }
 }
 
@@ -729,7 +768,7 @@ const canManageAgencyUsers = () => person?.superAdmin || (person?.agency && pers
 function usersTabs(current) {
   if (!person.superAdmin) return '';
   return `<div class="option-kinds" role="tablist" aria-label="User directories">${[
-    ['scpa', 'SCPA users', 'users'], ['agency', 'Agency users', 'building'],
+    ['scpa', 'Client users', 'users'], ['agency', 'Agency users', 'building'],
   ].map(([key, label, glyph]) => button('users-tab', label, 'option-tab', glyph, `data-id="${key}" id="users-tab-${key}" role="tab"
       aria-controls="users-panel" aria-selected="${current === key}" tabindex="${current === key ? 0 : -1}"`)).join('')}</div>`;
 }
@@ -737,6 +776,11 @@ function usersTabs(current) {
 const usersPanelAttrs = current => person.superAdmin ? `id="users-panel" role="tabpanel" aria-labelledby="users-tab-${current}"` : '';
 
 async function openAdmin(view = '', message = '', focusTab = false) {
+  if (!view && agencyAccountOrigin) {
+    agencyAccountOrigin = false;
+    await openAgencyUsers({ message });
+    return;
+  }
   const revision = ++routeRevision;
   screen = 'admin';
   if (!adminDirectory) {
@@ -775,8 +819,8 @@ async function openAdmin(view = '', message = '', focusTab = false) {
       renderFrame(renderEmployeeBranches(account, branches));
     } else if (view === 'new-branch' && person.superAdmin) {
       renderFrame(renderBranchForm());
-    } else if ((view === 'new' && canManageScpaUsers()) || account) {
-      renderFrame(renderAccountForm(account, approvers, branches, hasBranchDirectory ? 'branch_id' : 'branch'));
+    } else if ((['new', 'new-agency-requester'].includes(view) && canManageScpaUsers()) || account) {
+      renderFrame(renderAccountForm(account, approvers, branches, hasBranchDirectory ? 'branch_id' : 'branch', view === 'new-agency-requester' ? 'coordinator' : ''));
       updateCoordinatorProfile(document.getElementById('admin-form'));
     } else {
       const requestOptionsAction = button('request-options', 'Request options', 'secondary', 'list');
@@ -793,7 +837,7 @@ async function openAdmin(view = '', message = '', focusTab = false) {
             <label class="search user-search">${icon('search')}
               <input id="user-search" type="search" value="${escape(adminSearch)}" aria-label="Search users" placeholder="${person.superAdmin ? 'Name, email, or branch' : 'Name or branch'}"></label>
             ${person.superAdmin ? `<select id="user-role-filter" aria-label="Filter by role">
-              <option value="">All roles</option>${['Super admin', ...Object.values(roleLabels), 'Unassigned'].map(role =>
+              <option value="">All roles</option>${['Super admin', ...Object.entries(roleLabels).filter(([role]) => !agencyRequester(role)).map(([, label]) => label), 'Unassigned'].map(role =>
                 `<option${adminRole === role ? ' selected' : ''}>${escape(role)}</option>`).join('')}
             </select>` : ''}
             <p id="user-count" class="user-count" role="status"></p></header>
@@ -985,11 +1029,15 @@ function formView(options) {
   const shortText = (name, label) => /[\r\n]/.test(values[name] ?? '')
     ? textarea(name, label, 650, 1)
     : input(name, label, 'text', 'maxlength="650"', 'wide');
-  const delegate = !edit && person.role === 'coordinator';
-  const officerField = delegate ? field('request-officer', 'Request on behalf of', `<select name="officer_id" data-search-select required>
-    <option value="">Choose an Officer/Agent</option>${(options.officers ?? []).map(officer =>
-      `<option value="${escape(officer.id)}" data-branches="${escape(JSON.stringify(officer.branches ?? []))}" ${officer.id === values.officer_id ? 'selected' : ''}>${escape(officer.name)}</option>`).join('')}
-    </select><small id="officer-availability" hidden>No assigned Officer/Agent covers this branch.</small>`)
+  const delegate = !edit && agencyRequester(person.role);
+  requestEditorOptions = options;
+  const officerField = delegate ? `<div data-request-officers class="field wide">
+    ${assignmentChecklist('officer_ids', 'Request on behalf of (optional)', (options.officers ?? []).map(officer => ({
+      ...officer, name: officer.code ? `${officer.name} · ${officer.code}` : officer.name,
+    })), values.officer_ids ?? [values.officer_id], '', true)}
+    <small>Officer/Agents in this branch will be notified.</small>
+    <small id="officer-availability" hidden>No assigned Officer/Agent covers this branch.</small>
+  </div>`
     : edit?.officer_name ? `<div class="field"><strong>Request on behalf of</strong><p>${escape(edit.officer_name)}</p></div>` : '';
 
   const heading = edit ? (edit.status === 'returned' ? 'Revise request' : 'Edit request') : draft ? 'Edit draft' : 'New request';
@@ -1001,7 +1049,7 @@ function formView(options) {
       <div class="request-editor-context">${edit ? badge(edit.status) : ''}<p>${escape(person.name)}</p></div></div>${backButton('back', fromDrafts ? 'Back to drafts' : screenOrigin === 'inbox' ? 'Back to approval inbox' : 'Back to requests')}</div>
     <form id="request-form" class="sheet request-editor">
       ${editingPending && edit.officer_approval_required && edit.officer_at
-        ? '<p class="muted small">Saving changes requires another Officer/Agent review.</p>' : ''}
+        ? '<p class="muted small">Saving changes rechecks whether Officer/Agent review is required.</p>' : ''}
       <section class="panel request-panel" aria-labelledby="personnel-heading">
         <h2 id="personnel-heading">${icon('users')}Personnel needed</h2><div class="field-grid">
         ${requestOptionFields(options, { ...values, branch: edit?.branch_name ?? draft?.form.branch ?? person.branch }, officerField)}
@@ -1059,17 +1107,17 @@ function updateAssignmentRemarkPreview(input) {
 }
 
 function updateOfficerChoices(form) {
-  const select = form.elements.officer_id;
-  if (!select) return;
-  let available = false;
-  for (const option of select.options) {
-    if (!option.value) continue;
-    option.hidden = option.disabled = !JSON.parse(option.dataset.branches).includes(form.elements.branch.value);
-    if (!option.hidden) available = true;
+  const picker = form.querySelector('[data-request-officers]');
+  if (!picker) return;
+  const eligible = new Set((requestEditorOptions.officers ?? [])
+    .filter(officer => officer.branches.includes(form.elements.branch.value)).map(officer => officer.id));
+  for (const option of picker.querySelectorAll('input[type="checkbox"]')) {
+    option.closest('label').hidden = option.disabled = !eligible.has(option.value);
+    if (option.disabled) option.checked = false;
   }
-  if (select.selectedOptions[0]?.disabled) select.value = '';
-  select.dispatchEvent(new Event('change'));
-  form.querySelector('#officer-availability').hidden = available || !form.elements.branch.value;
+  updateAssignmentCount(picker.querySelector('fieldset'));
+  picker.querySelector('button').disabled = !eligible.size;
+  form.querySelector('#officer-availability').hidden = Boolean(eligible.size) || !form.elements.branch.value;
 }
 
 function conditionalFields() {
@@ -1197,6 +1245,7 @@ function detailView() {
 }
 
 let screenOrigin = 'requests';
+let requestEditorOptions = {};
 async function openRecord(id, origin = screenOrigin, message = '') {
   origin = allowedRequestList(origin);
   const token = ++routeRevision;
@@ -1211,6 +1260,11 @@ async function openRecord(id, origin = screenOrigin, message = '') {
     const next = await record(id);
     if (token !== routeRevision) return;
     detail = next;
+    if (person.role === 'employee') {
+      void markAgencyRequestRead(next.row, person.id).then(changed => {
+        if (changed) void refreshApprovalCount(true);
+      }).catch(() => {});
+    }
     workforceRequest = null;
     detailView();
     if (!config.demo) void loadRequestStaffing(id, token);
@@ -1222,6 +1276,12 @@ async function openRecord(id, origin = screenOrigin, message = '') {
     renderFrame(`${backButton('back', origin === 'inbox' ? 'Back to approval inbox' : 'Back to requests')}<h1>Request unavailable</h1>`);
     popupNotice(err.message, true);
   }
+}
+
+function requestFormValues(formData, form) {
+  const values = Object.fromEntries(formData);
+  if (form.querySelector('[data-request-officers]')) values.officer_ids = formData.getAll('officer_ids');
+  return values;
 }
 
 async function startRequest(row = null, savedDraft = null) {
@@ -1545,6 +1605,7 @@ async function openWorkforce(requestId = '', message = '', { searchFocus = false
   }
 }
 
+let agencyAccountOrigin = false;
 async function openAgencyUsers({ focusTab = false, savedId, message = '' } = {}) {
   if (!canManageAgencyUsers()) return;
   clearTimeout(searchTimer);
@@ -1557,10 +1618,14 @@ async function openAgencyUsers({ focusTab = false, savedId, message = '' } = {})
   (focusTab ? document.getElementById('users-tab-agency') : heading)?.focus({ preventScroll: true });
   if (savedId === undefined) window.scrollTo(0, 0);
   try {
-    const directory = await agencyUserDirectory();
+    const [directory, clientDirectory] = await Promise.all([
+      agencyUserDirectory(), person.superAdmin ? (adminDirectory ?? adminAccounts()) : null,
+    ]);
     if (revision !== routeRevision) return;
     agencyAccountsDirectory = directory;
-    panel.innerHTML = workforce.accounts(directory);
+    if (clientDirectory) adminDirectory = clientDirectory;
+    const requesters = clientDirectory?.accounts.filter(account => agencyRequester(account.role)) ?? [];
+    panel.innerHTML = workforce.accounts(directory, requesters, person.superAdmin);
     if (savedId !== undefined) [...panel.querySelectorAll('[data-action="workforce-account"]')]
       .find(item => item.dataset.id === savedId)?.focus({ preventScroll: true });
     popupNotice(message);
@@ -1678,7 +1743,7 @@ app.addEventListener('change', async e => {
       }
     } else {
       inboxStatus = target.value;
-      if (inboxStatus && filter !== 'override') {
+      if (inboxStatus && !filter) {
         filter = 'assigned';
         document.getElementById('filter').value = filter;
       }
@@ -1805,6 +1870,13 @@ app.addEventListener('click', async e => {
   }
   if (action === 'workforce' || action === 'employee-history' || action.startsWith('workforce-')) {
     await handleWorkforceAction(target);
+  } else if (action === 'agency-requests') {
+    filter = 'tagged';
+    inboxStatus = '';
+    document.querySelector('#filter').value = filter;
+    document.querySelector('#inbox-status').value = '';
+    page = 0;
+    await refreshList();
   } else if (action === 'account-picker') {
     await openAccountPicker(target);
   } else if (action === 'review-section' || action === 'timeline-section') {
@@ -1878,6 +1950,9 @@ app.addEventListener('click', async e => {
   } else if (action === 'edit-option') {
     const row = target.closest('.option-entry').dataset;
     await manageOption(target, { id: row.id, name: row.name, active: row.active === 'true' });
+  } else if (action === 'new-agency-requester' && person.superAdmin) {
+    agencyAccountOrigin = true;
+    await openAdmin('new-agency-requester');
   } else if (action === 'new-user' && canManageScpaUsers()) {
     adminListPosition = window.scrollY;
     adminLauncher = 'new-user';
@@ -1955,6 +2030,7 @@ app.addEventListener('click', async e => {
       await openAdmin('', 'Account deleted.');
     }
   } else if (action === 'manage-user' && (person?.superAdmin || person?.canManageOptions)) {
+    agencyAccountOrigin = screen === 'agency-users';
     adminListPosition = window.scrollY;
     adminLauncher = id;
     adminDirectory = null;
@@ -1991,7 +2067,7 @@ app.addEventListener('click', async e => {
     }, target)) return;
     markBusy(true);
     try {
-      draft = await saveDraft({ id: pendingId, form: Object.fromEntries(new FormData(form)), version: draft?.version });
+      draft = await saveDraft({ id: pendingId, form: requestFormValues(new FormData(form), form), version: draft?.version });
       requestDirty = false;
       popupNotice('Draft saved. Find it under My requests \u2192 Drafts.');
     } catch (error) {
@@ -2254,7 +2330,7 @@ app.addEventListener('submit', async event => {
   if (busy) return;
   const form = event.target;
   const formData = new FormData(form);
-  const values = Object.fromEntries(formData);
+  const values = requestFormValues(formData, form);
   if (form.id === 'prf-record-filter' && person?.superAdmin) {
     await openPrfRecords(values.period, values.period_value ?? '');
     return;
@@ -2330,12 +2406,11 @@ app.addEventListener('submit', async event => {
       if (form.id === 'admin-form') {
         values.branch_ids = formData.getAll('branch_ids');
         if (!values.branch_ids.length) throw new Error('Choose at least one branch.');
-        const coordinator = values.role === 'coordinator';
+        const coordinator = agencyRequester(values.role);
         values.supervisor_ids = coordinator ? [] : formData.getAll('supervisor_ids');
         values.hrd_ids = coordinator ? [] : formData.getAll('hrd_ids');
         values.officer_ids = coordinator ? formData.getAll('officer_ids') : [];
         values.require_officer_approval = form.elements.require_officer_approval.value === 'true';
-        if (coordinator && !values.officer_ids.length) throw new Error('Assign at least one Officer/Agent.');
         if (person.superAdmin) {
           const eligible = ['supervisor','hrd'].includes(values.role);
           values.can_override_approval = eligible && form.elements.can_override_approval.checked;

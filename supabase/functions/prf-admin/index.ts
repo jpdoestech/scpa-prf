@@ -8,7 +8,7 @@ const headers = {
 };
 const reply = (body: object, status = 200) => Response.json(body, { headers, status });
 const text = (value: unknown) => typeof value === 'string' ? value.trim() : '';
-const roles = ['employee', 'coordinator', 'supervisor', 'hrd', 'other'];
+const roles = ['employee', 'coordinator', 'agency_supervisor', 'supervisor', 'hrd', 'other'];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const prfDate = (value: unknown) => typeof value === 'string' && /^(?:20\d{2}|2100)-\d{2}-\d{2}$/.test(value)
   && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
@@ -56,7 +56,7 @@ Deno.serve(async (req: Request) => {
         continue;
       }
       const { data: profiles, error: profileError } = await db.from('staff')
-        .select('id,name,account_role,active,branch_id,supervisor_override,hrd_override,supervisor_overrides,hrd_overrides,can_override_approval,can_manage_scpa_users,require_officer_approval').in('id', ids);
+        .select('id,name,account_role,agency_supervisor,officer_code,active,branch_id,supervisor_override,hrd_override,supervisor_overrides,hrd_overrides,can_override_approval,can_manage_scpa_users,require_officer_approval').in('id', ids);
       if (profileError) return reply({ error: 'Could not load PRF staff profiles.' }, 500);
       const { data: memberships, error: membershipError } = await db.from('staff_branch_memberships')
         .select('staff_id,branch_id').in('staff_id', ids).order('branch_id');
@@ -81,7 +81,7 @@ Deno.serve(async (req: Request) => {
         const profile = byId.get(account.id);
         accounts.push({
           id: account.id, email: account.email ?? '', name: profile?.name ?? '',
-          role: profile?.account_role ?? '', active: profile?.active ?? null,
+          role: profile?.agency_supervisor ? 'agency_supervisor' : profile?.account_role ?? '', officer_code: profile?.officer_code ?? '', active: profile?.active ?? null,
           can_override_approval: profile?.can_override_approval ?? false,
           can_manage_scpa_users: profile?.can_manage_scpa_users ?? false,
           require_officer_approval: profile?.require_officer_approval ?? true,
@@ -107,7 +107,7 @@ Deno.serve(async (req: Request) => {
   }
 
   const action = values.action ?? 'create';
-  if (!superAdmin && (!['create','save'].includes(action) || !['employee','coordinator'].includes(values.role)
+  if (!superAdmin && (!['create','save'].includes(action) || !['employee','coordinator','agency_supervisor'].includes(values.role)
     || !Array.isArray(values.branch_ids) || values.can_manage_scpa_users !== undefined || values.can_override_approval === true)) {
     return reply({ error: 'You can create and edit Officer/Agent and Coordinator profiles in your assigned branches.' }, 403);
   }
@@ -168,7 +168,7 @@ Deno.serve(async (req: Request) => {
       return reply({ error: 'Super-admin accounts are protected.' }, 403);
     }
     const { data: linked, error: checkError } = await db.from('requests').select('id')
-      .or(`requester_id.eq.${id},officer_id.eq.${id},supervisor_ids.cs.{${id}},hrd_ids.cs.{${id}}`).limit(1);
+      .or(`requester_id.eq.${id},officer_ids.cs.{${id}},supervisor_ids.cs.{${id}},hrd_ids.cs.{${id}}`).limit(1);
     if (checkError) return reply({ error: 'Could not check the account’s PRF history.' }, 500);
     if (linked.length) return reply({ error: 'This account is linked to PRF history. Account deletion is available once no PRFs reference it.' }, 409);
     const { data: delegated, error: delegatesError } = await db.from('prf_coordinator_officers').select('coordinator_id')
@@ -223,6 +223,7 @@ Deno.serve(async (req: Request) => {
   const branchId = branchIds ? (branchIds.includes(requestedBranch) ? requestedBranch : branchIds[0]) : requestedBranch;
   const previousBranch = text(values.branch);
   const role = text(values.role);
+  const agencyRequester = ['coordinator', 'agency_supervisor'].includes(role);
   const active = action === 'create' || values.active === 'true';
   const supervisor_id = text(values.supervisor_id) || null;
   const hrd_id = text(values.hrd_id) || null;
@@ -260,11 +261,11 @@ Deno.serve(async (req: Request) => {
     || (values.can_manage_scpa_users !== undefined && typeof values.can_manage_scpa_users !== 'boolean')) {
     return reply({ error: 'Choose valid account permissions.' }, 400);
   }
-  if (role === 'coordinator' && (!validRoster(values.officer_ids) || !values.officer_ids.length ||
+  if (agencyRequester && (!validRoster(values.officer_ids) ||
     typeof values.require_officer_approval !== 'boolean')) {
-    return reply({ error: 'Assign at least one Officer/Agent and choose when approval is required.' }, 400);
+    return reply({ error: 'Choose whether Officer/Agent approval is required and check the assigned accounts.' }, 400);
   }
-  if (role === 'coordinator' && action === 'create') {
+  if (agencyRequester && action === 'create' && values.officer_ids.length) {
     const officerIds = [...new Set<string>(values.officer_ids)];
     const { data: officers, error } = await db.from('staff').select('id').in('id', officerIds)
       .eq('active', true).eq('account_role', 'employee');
@@ -276,7 +277,8 @@ Deno.serve(async (req: Request) => {
     }
   }
   const profile = { name, branch_id: branch.id, ...(branchIds ? { branch_ids: branchIds } : {}), role, active, supervisor_id, hrd_id,
-    ...(role === 'coordinator' ? { officer_ids: values.officer_ids, require_officer_approval: values.require_officer_approval } : {}),
+    ...(role === 'employee' ? { officer_code: text(values.officer_code) } : {}),
+    ...(agencyRequester ? { officer_ids: values.officer_ids, require_officer_approval: values.require_officer_approval } : {}),
     ...(usesRosters ? { supervisor_ids: values.supervisor_ids, hrd_ids: values.hrd_ids } : {}),
     ...(values.can_override_approval === undefined ? {} : { can_override_approval: values.can_override_approval }),
     ...(values.can_manage_scpa_users === undefined ? {} : { can_manage_scpa_users: values.can_manage_scpa_users }) };
