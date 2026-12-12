@@ -27,6 +27,7 @@ const paths = {
   open: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
   sliders: '<path d="M4 6h4m4 0h8M4 12h10m4 0h2M4 18h3m4 0h9"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
   person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/>',
+  eye: '<path d="M2 12s3.7-6 10-6 10 6 10 6-3.7 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>',
   edit: '<path d="m4 16-1 5 5-1L20 8l-4-4L4 16Zm9-9 4 4"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   retry: '<path d="M4 11a8 8 0 1 1 2 6M4 5v6h6"/>',
@@ -256,6 +257,9 @@ function renderFrame(content) {
   if (screen !== 'requests') summaryController?.abort();
   if (!['admin', 'agency-users'].includes(screen)) userPageController?.abort();
   app.setAttribute('aria-busy', 'false');
+  const viewed = currentAccountView();
+  const mode = inReadMode() ? 'Read mode' : 'Edit mode';
+  const modeAction = `${mode}. Switch to ${inReadMode() ? 'Edit mode' : 'Read mode'}`;
   const section = ['detail', 'new'].includes(screen) ? screenOrigin : screen === 'options' ? optionOrigin?.mode
     : screen === 'drafts' ? 'requests' : screen === 'workforce-request' ? 'workforce' : screen === 'agency-users' ? 'admin' : screen;
   const nav = (name, label, glyph) => `<button data-action="${name}" ${section === name ? 'aria-current="page"' : ''}
@@ -265,11 +269,13 @@ function renderFrame(content) {
   </button>`;
   app.innerHTML = `<div class="frame"><aside class="sidebar">${appTitle}
     <nav class="nav" aria-label="Main navigation">${showMyRequests() ? nav('requests', 'My requests', 'list') : ''}
-      ${person.approver || person.superAdmin || person.agency ? nav('inbox', person.agency ? 'Requests' : 'Approval inbox', 'inbox') : ''}
+      ${person.approver || person.agency ? nav('inbox', person.agency ? 'Requests' : 'Approval inbox', 'inbox') : ''}
       ${person.superAdmin || person.canManageOptions || canManageAgencyUsers() ? nav('admin', 'Users', 'users') : ''}
       ${canAccessEmployees() ? nav('workforce', 'Employees', 'users') : ''}</nav>
-    ${person.approver || person.superAdmin ? '<span id="pending-approval-summary" class="sr-only" role="status"></span>' : ''}
-    <header class="page-top"><div class="account">
+    ${person.approver ? '<span id="pending-approval-summary" class="sr-only" role="status"></span>' : ''}
+    <header class="page-top"><div class="account${viewed ? ' account-view-controls' : ''}">
+      ${viewed ? button('account-view-mode', '', `secondary account-view-mode ${viewed.mode}`,
+        inReadMode() ? 'eye' : 'edit', `aria-label="${modeAction}" title="${modeAction}" aria-haspopup="dialog" ${Date.parse(viewed.expiresAt) <= Date.now() ? 'disabled' : ''}`) : ''}
       ${config.demo ? `<select id="demo-role" aria-label="Demo role">
         ${Object.entries({ employee: 'Officer/Agent', coordinator: 'Agency Coordinator', agency_supervisor: 'Agency Supervisor', supervisor: 'Supervisor Approver', hrd: 'HRD Approver' })
           .map(([key, label]) => `<option value="${key}" ${key === currentDemoRole() ? 'selected' : ''}>${label}</option>`).join('')}
@@ -279,22 +285,16 @@ function renderFrame(content) {
         <span class="account-name" data-own-name>${escape(person.name)}</span>${icon('next')}</summary>
         <div class="account-menu-panel">
           <p class="account-full-name" data-own-name>${escape(person.name)}</p>
-          ${currentAccountView() ? '' : button('profile', 'My account', 'secondary', 'person', screen === 'profile' ? 'aria-current="page"' : '')}
+          ${viewed ? `<p class="account-view-summary">${escape(viewedRoleName(person.role))} · ${mode}</p>`
+            : button('profile', 'My account', 'secondary', 'person', screen === 'profile' ? 'aria-current="page"' : '')}
           ${person.superAdmin ? button('account-view-start', 'Use another account', 'secondary', 'users', 'aria-haspopup="dialog"') : ''}
           ${button('settings', 'Settings', 'secondary', 'sliders', 'aria-haspopup="dialog"')}
+          ${viewed ? button('account-view-stop', 'Exit account view', 'secondary', 'back', 'aria-haspopup="dialog"') : ''}
         </div>
       </details>
         ${button('signout', '', 'secondary signout', 'exit', 'aria-label="Sign out" title="Sign out"')}`}
     </div></header>
   </aside><div class="page${inReadMode() ? ' account-view-read' : ''}" data-density="${compact ? 'compact' : 'comfortable'}">
-    ${currentAccountView() ? `<section class="account-view-banner" aria-label="Account view">
-      <div><strong>${currentAccountView().mode === 'edit' ? 'Editing as' : 'Viewing as'} ${escape(person.name)}</strong>
-        <span>${escape(viewedRoleName(person.role))} · ${inReadMode() ? 'Read mode' : 'Edit mode'}</span></div>
-      <div class="actions">
-        ${button('account-view-mode', inReadMode() ? 'Switch to Edit mode' : 'Switch to Read mode', 'secondary', inReadMode() ? 'edit' : 'lock')}
-        ${button('account-view-stop', 'Exit account view', 'secondary', 'close')}
-      </div>
-    </section>` : ''}
     ${content}
   </div></div>`;
   syncScrollControls();
@@ -412,9 +412,9 @@ function pagination() {
   </nav>`;
 }
 
-const showMyRequests = () => Boolean(person && !person.agency
+const showMyRequests = () => Boolean(person && !person.superAdmin && !person.agency
   && (!['supervisor', 'hrd'].includes(person.role) || person.canCreateRequest === true));
-const canStartRequest = () => showMyRequests() && !person.adminOnly && !inReadMode();
+const canStartRequest = () => showMyRequests() && !inReadMode();
 const allowedRequestList = mode => mode === 'requests' && !showMyRequests() ? 'inbox' : mode;
 const requestListTitle = () => person.agency ? 'Requests' : screen === 'inbox' ? 'Approval inbox' : 'My requests';
 const requestBackLabel = origin => origin === 'inbox' && !person.agency ? 'Back to approval inbox' : 'Back to requests';
@@ -424,16 +424,10 @@ function listView() {
   renderFrame(`<div class="heading register-heading request-heading${inbox ? ' inbox-heading' : ''}">
     <h1 tabindex="-1">${requestListTitle()}</h1>
     <div class="actions">${person.canManageOptions ? button('request-options', '<span class="request-options-label">Request options</span>', inbox ? 'secondary inbox-options' : 'secondary', 'sliders', 'aria-label="Request options" title="Request options"') : ''}
-      ${inbox || person.adminOnly ? '' : button('drafts', 'Drafts', 'secondary', 'archive')
+      ${inbox ? '' : button('drafts', 'Drafts', 'secondary', 'archive')
         + (canStartRequest() ? button('new', '<span class="new-request-label">New request</span>', 'primary new-request-launch', 'plus', 'aria-label="New request" title="New request"') : '')}</div>
     ${inbox && !person.agency ? '<p class="inbox-count"><strong id="inbox-approval-count"></strong> awaiting review</p>' : ''}
     ${inbox && person.role === 'employee' ? `<div class="actions">${button('agency-requests', '<span>Agency requests<span data-agency-unread></span></span>', 'secondary', 'list')}</div>` : ''}</div>
-    ${person.adminOnly ? `<section class="panel panel-content profile-setup">
-      <h2>Set up your staff profile</h2><p>${inbox
-        ? 'Add your staff profile and have requests assigned to you as an approver.'
-        : 'Add your branch and two approvers to submit a request from this account.'}</p>
-      ${button('manage-user', 'Set up my profile', 'primary', 'edit', `data-id="${escape(person.id)}"`)}
-    </section>` : `
     ${inbox ? '' : `<dl class="stats" aria-label="Request summary">${groups.map((label, i) =>
       `<div class="stat"><dt>${label}</dt><dd id="count-${i}">–</dd></div>`).join('')}</dl>`}
     <section class="panel register ${inbox ? 'register-inbox' : ''}" aria-label="${inbox && !person.agency ? 'Assigned requests' : 'Request history'}">
@@ -455,7 +449,7 @@ function listView() {
       </header>
       <div id="request-list"><p class="empty" role="status">Loading requests…</p></div>
       ${pagination()}
-    </section>`}`);
+    </section>`);
 }
 
 function renderList() {
@@ -551,6 +545,7 @@ function directoryPagination(kind, current, length, total, label) {
 }
 
 async function goList(mode = 'requests', restore = false) {
+  if (person.superAdmin) return openAdmin();
   mode = allowedRequestList(mode);
   const revision = ++routeRevision;
   ++listRevision;
@@ -568,10 +563,8 @@ async function goList(mode = 'requests', restore = false) {
     window.scrollTo(0, 0);
     app.querySelector('h1')?.focus({ preventScroll: true });
   }
-  if (!person.adminOnly) {
-    if (mode === 'requests') void refreshMyRequestSummary();
-    await refreshList();
-  }
+  if (mode === 'requests') void refreshMyRequestSummary();
+  await refreshList();
   if (previous && revision === routeRevision) {
     window.scrollTo(0, previous.scroll);
     const trigger = [...app.querySelectorAll('button[data-action]')].find(node =>
@@ -626,7 +619,8 @@ const agencyRequester = role => ['coordinator', 'agency_supervisor'].includes(ro
 const branchApprover = () => ['supervisor', 'hrd'].includes(person.role);
 const roleLabels = { agency_supervisor: 'Agency Supervisor', employee: 'Officer/Agent', coordinator: 'Agency Coordinator', supervisor: 'Supervisor Approver', hrd: 'HRD Approver', other: 'Other staff' };
 const userRole = account => account.superAdmin ? 'Super admin' : roleLabels[account.role] ?? 'Unassigned';
-const accountAccessBadge = account => `<span class="badge ${account.active === true ? 'approved' : account.active === false ? 'disapproved' : ''}">${account.active === true ? 'Active' : account.active === false ? 'Inactive' : 'Profile pending'}</span>`;
+const accountAccessBadge = account => account.superAdmin ? '<span class="muted">—</span>'
+  : `<span class="badge ${account.active === true ? 'approved' : account.active === false ? 'disapproved' : ''}">${account.active === true ? 'Active' : account.active === false ? 'Inactive' : 'Profile pending'}</span>`;
 
 function renderUserRows(matches, total) {
   const fullDirectory = canManageScpaUsers();
@@ -643,7 +637,7 @@ function renderUserRows(matches, total) {
       ${fullDirectory ? `<td class="user-role" role="cell">${escape(userRole(account))}</td>` : ''}
       <td class="user-branch" role="cell"><span class="user-location">${icon('pin')}<span>${escape(account.branch || 'No branch')}</span></span></td>
       ${fullDirectory ? `<td class="user-status" role="cell">${accountAccessBadge(account)}</td>` : ''}
-      <td class="data-action" role="cell">${button('manage-user', action, 'secondary row-button', 'edit',
+      <td class="data-action" role="cell">${account.superAdmin ? '' : button('manage-user', action, 'secondary row-button', 'edit',
         `data-id="${escape(account.id)}" aria-label="${action}${person.superAdmin ? '' : ' for'} ${escape(label)}"`)}</td></tr>`;
   }).join('') : `<tr class="empty-row" role="row"><td class="empty" role="cell" colspan="${fullDirectory ? 5 : 3}">${adminSearch || adminRole
     ? 'No accounts match these filters.' : 'No accounts are available.'}</td></tr>`;
@@ -945,7 +939,7 @@ async function openAdmin(view = '', message = '', focusTab = false) {
       renderFrame(renderEmployeeBranches(account, branches));
     } else if (view === 'new-branch' && person.superAdmin) {
       renderFrame(renderBranchForm());
-    } else if ((view === 'new' && canManageScpaUsers()) || (view === 'new-agency-requester' && person.superAdmin) || account) {
+    } else if ((view === 'new' && canManageScpaUsers()) || (view === 'new-agency-requester' && person.superAdmin) || (account && !account.superAdmin)) {
       renderFrame(renderAccountForm(account, approvers, branches, hasBranchDirectory ? 'branch_id' : 'branch', view === 'new-agency-requester'));
       updateCoordinatorProfile(document.getElementById('admin-form'));
     } else {
@@ -1349,6 +1343,7 @@ function detailView() {
 let screenOrigin = 'requests';
 let requestEditorOptions = {};
 async function openRecord(id, origin = screenOrigin, message = '') {
+  if (person.superAdmin) return openAdmin();
   origin = allowedRequestList(origin);
   const token = ++routeRevision;
   clearTimeout(searchTimer);
@@ -1914,24 +1909,24 @@ async function start() {
     }
   }
   try {
+    const viewedAccount = currentAccountView()?.account;
     const [profile, signedIn] = await Promise.all([
-      context(), supabase ? supabase.auth.getUser().then(({ data }) => data.user) : null,
+      context(), supabase && !viewedAccount ? supabase.auth.getUser().then(({ data }) => data.user) : null,
     ]);
-    const user = currentAccountView()?.account ?? signedIn;
+    const user = viewedAccount ?? signedIn;
     accountUser = user;
-    const superAdmin = !currentAccountView() && Boolean(user?.email_confirmed_at && user.app_metadata.prf_super_admin === true);
-    person = profile ? { ...profile, superAdmin, name: profile.adminOnly ? adminDisplayName() : profile.name } : superAdmin
-      ? { id: user.id, name: adminDisplayName(), superAdmin, adminOnly: true } : null;
+    const superAdmin = !viewedAccount && Boolean(user?.email_confirmed_at && user.app_metadata.prf_super_admin === true);
+    person = superAdmin ? { id: user.id, name: adminDisplayName(), superAdmin, canAccessEmployees: profile?.canAccessEmployees }
+      : profile && !profile.adminOnly ? { ...profile } : null;
     if (person?.agency && user?.user_metadata?.prf_display_name) person.name = user.user_metadata.prf_display_name;
     if (!person) return renderLogin('', true);
     if (user) void loadOwnPhoto(user.id).then(photo => {
       if (photo && accountUser?.id === user.id && !avatarUrl) setProfilePhoto(photo);
     }).catch(() => { /* Initials stay visible if the photo cannot be loaded. */ });
     void refreshApprovalCount();
-    if (person.adminOnly) return openAdmin();
+    if (person.superAdmin) return openAdmin();
     const id = new URL(location.href).searchParams.get('request');
     if (id && !currentAccountView() && /^[0-9a-f-]{36}$/i.test(id)) await openRecord(id, 'requests');
-    else if (person.superAdmin) await openAdmin();
     else await goList(currentAccountView() && person.approver && ['supervisor', 'hrd'].includes(person.role) ? 'inbox' : 'requests');
   } catch (err) {
     renderLogin(err.message, true);
@@ -2148,7 +2143,7 @@ app.addEventListener('click', async e => {
     else if (previous?.mode === 'workforce-request') await openWorkforce(workforceRequest?.request.id);
     else if (previous?.mode === 'agency-users') await openAgencyUsers();
     else if (previous?.mode === 'workforce') await openWorkforce();
-    else if (previous?.mode === 'admin' || person.adminOnly) await openAdmin();
+    else if (previous?.mode === 'admin' || person.superAdmin) await openAdmin();
     else {
       requestListReturn = previous;
       await goList(previous?.mode === 'inbox' ? 'inbox' : 'requests', true);
@@ -2220,7 +2215,6 @@ app.addEventListener('click', async e => {
           save: form => saveApproverRequestSettings(form.elements.supervisor.checked, form.elements.hrd.checked),
         });
       if (saved) {
-        if (['supervisor', 'hrd'].includes(person.role)) person.canCreateRequest = (await context())?.canCreateRequest;
         popupNotice('Request permissions saved.');
       }
     } catch (error) {
@@ -2278,7 +2272,7 @@ app.addEventListener('click', async e => {
     adminDirectory = null;
     await openAdmin(id);
   } else if (action === 'requests' || action === 'inbox') {
-    if (action === 'requests' || person?.approver || person?.superAdmin || person?.agency) await goList(action);
+    if (!person?.superAdmin && (action === 'requests' || person?.approver || person?.agency)) await goList(action);
   } else if (action === 'retry-user-page') {
     await refreshClientUsers();
   } else if (action === 'directory-page') {
@@ -2299,7 +2293,7 @@ app.addEventListener('click', async e => {
   } else if (action === 'retry-list') {
     popupNotice();
     await refreshList();
-  } else if (action === 'drafts' && person && !person.adminOnly) {
+  } else if (action === 'drafts' && showMyRequests()) {
     await openDrafts();
   } else if (action === 'resume-draft' && screen === 'drafts' && canStartRequest()) {
     const revision = routeRevision;
@@ -2648,8 +2642,8 @@ app.addEventListener('submit', async event => {
       const name = values.display_name.trim();
       if (!name || name.length > 100) throw new Error('Enter a display name of 1 to 100 characters.');
       if (!await confirm('Save display name?', `Your display name will be “${name}”.`, 'Save name')) return;
-      person.name = await saveOwnName(name, person.adminOnly || person.agency);
-      if (person.adminOnly || person.agency) accountUser.user_metadata.prf_display_name = person.name;
+      person.name = await saveOwnName(name, person.superAdmin || person.agency);
+      if (person.superAdmin || person.agency) accountUser.user_metadata.prf_display_name = person.name;
       form.elements.display_name.value = person.name;
       adminDirectory = null;
       refreshProfileHeader();
@@ -2700,13 +2694,6 @@ app.addEventListener('submit', async event => {
       const account = await adminAccounts(values);
       adminDirty = false;
       if (values.action !== 'reset') adminDirectory = null;
-      if (values.action === 'save' && values.account_id === person.id) {
-        const profile = await context();
-        person = profile ? { ...profile, superAdmin: true, name: profile.adminOnly ? adminDisplayName() : profile.name }
-          : { id: person.id, name: adminDisplayName(), superAdmin: true, adminOnly: true };
-        resetApprovalCount();
-        void refreshApprovalCount();
-      }
       if (values.action === 'create') await openAdmin('', `Account created for ${account.email}.`);
       else if (values.action === 'reset') await openAdmin(values.account_id, 'Password reset.');
       else await openAdmin(values.account_id, 'PRF profile saved.');
@@ -2770,7 +2757,7 @@ scrollTopButton.addEventListener('click', () => {
 });
 document.addEventListener('visibilitychange', () => {
   void refreshApprovalCount();
-  if (!document.hidden && screen === 'requests' && person && !person.adminOnly) void refreshMyRequestSummary();
+  if (!document.hidden && screen === 'requests' && showMyRequests()) void refreshMyRequestSummary();
 });
 window.addEventListener('scroll', syncScrollControls, { passive: true });
 window.addEventListener('resize', syncScrollControls);

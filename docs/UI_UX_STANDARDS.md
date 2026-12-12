@@ -153,6 +153,11 @@ and deep offsets have costs; do not claim large-scale performance without eviden
 
 ## Completion and continuity
 
+In the requisition portal, Super Admin opens Users and manages system settings.
+Request work is performed through Use another account. While using an account,
+show the eye for Read mode or the pencil for Edit mode before Profile and Sign
+out. Keep the full name, role, mode, and Exit account view in the profile menu.
+
 Inspect existing components and reuse them before adding dependencies. Document
 durable user preferences here or in AGENTS.md when they change. Keep local setup
 cross-platform with the standard npm commands and .env.example.

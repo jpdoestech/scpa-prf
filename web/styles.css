@@ -56,6 +56,14 @@ h1[tabindex="-1"]:focus{outline:none}
 .button.signout{width:var(--control-height);flex:none;padding:0}
 .button:is(.profile-button,.signout){background:transparent;border-color:transparent}
 .account-menu[open] .profile-button,.button:is(.profile-button,.signout):hover{background:var(--accent-soft)}
+.account-view-controls .account-menu{flex:none}
+.account-view-controls .profile-button,.button.account-view-mode{inline-size:var(--control-height);justify-content:center;padding:0}
+.account-view-controls :is(.account-name,.profile-button>.icon){display:none}
+.button.account-view-mode{flex:none;background:var(--accent-soft);color:var(--deep)}
+.button.account-view-mode:hover{background:var(--accent-hover)}
+.button.account-view-mode.edit{background:#faeed9;color:#77450d}
+.button.account-view-mode.edit:hover{background:#f3e1bf}
+.account-view-summary{margin:0;padding:.3rem .7rem;color:var(--muted);font-size:.8rem}
 .account-avatar{width:29px;height:29px}
 .avatar{display:grid;place-items:center;border-radius:50%;background:#dcebe3;color:#13523d;width:36px;height:36px;font-size:.8rem;font-weight:750;flex:none}
 .avatar img{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
@@ -83,8 +91,6 @@ h1[tabindex="-1"]:focus{outline:none}
 .stat dd{margin:0;color:var(--deep);font-weight:800;font-variant-numeric:tabular-nums}
 .stat:nth-child(odd){border-right:1px solid var(--line)}
 .stat:nth-child(-n+2){border-bottom:1px solid var(--line)}
-.profile-setup{display:grid;justify-items:start;gap:.6rem;max-width:37rem}
-.profile-setup p{color:var(--muted)}
 .panel{border:1px solid var(--line);background:var(--white);border-radius:var(--panel-radius);min-width:0}
 .panel-content{padding:1rem}
 .panel-header{padding:1rem;border-bottom:1px solid var(--line)}
@@ -666,7 +672,8 @@ textarea{resize:vertical}
   .nav .pending-count{position:absolute;top:.12rem;left:calc(50% + .38rem);min-width:1.05rem;padding:.08rem .22rem;font-size:.64rem}
   .button.profile-button{width:44px;padding:0}
   .button.profile-button .icon{display:none}
-  .button:is(.profile-button,.signout,.inbox-options){border-radius:50%;background:var(--white);box-shadow:0 2px 7px #102d2810}
+  .button:is(.profile-button,.signout,.inbox-options,.account-view-mode){border-radius:50%;box-shadow:0 2px 7px #102d2810}
+  .button:is(.profile-button,.signout,.inbox-options){background:var(--white)}
   .button.signout,.button.inbox-options{width:44px;padding:0}
   .button:is(.signout,.inbox-options) .icon{width:21px;height:21px}
   .button.primary{border-radius:14px}
@@ -926,9 +933,4 @@ textarea{resize:vertical}
   .agency-user-list .workforce-panel-header .actions{width:100%}
 }
 
-.account-view-banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.65rem;margin-bottom:1rem;padding:.7rem .85rem;border:1px solid var(--line);border-radius:var(--panel-radius);background:var(--surface-subtle)}
-.account-view-banner strong,.account-view-banner span{display:block}
-.account-view-banner span{color:var(--muted);font-size:.79rem}
-.account-view-banner .actions{display:flex;flex-wrap:wrap;gap:.4rem}
-.account-view-banner .button{white-space:nowrap}
 .account-view-read :is([data-mutation],[data-action="revise"],[data-action="new-user"],[data-action="new-agency-requester"],[data-action="workforce-account"]:not([data-id]),[data-action="edit-option"],[data-action="delete-draft"],[data-action="delete-user"],[data-action="workforce-deploy"],[data-action="workforce-add"],[data-action="workforce-edit"],[data-action="workforce-import"],[data-action="workforce-legacy"],[data-action="workforce-candidate"],[data-action="workforce-remove-candidate"],[data-action="workforce-change"],[data-action="workforce-status"]){display:none}
