@@ -1,11 +1,11 @@
 # Client PRF production Supabase setup
 
-[Live app](https://scpa-prf.vercel.app/) · [Supabase project](https://supabase.com/dashboard/project/crstiwhylwumglbjxwbo)
+[Live app](https://strellas-prf.vercel.app/) · [Supabase project](https://supabase.com/dashboard/project/crstiwhylwumglbjxwbo)
 
 ## Accounts and sign-in
 
 1. Keep **Allow new users to sign up** off and **Email** enabled. Use the Vercel URL as the Site URL. [Sign-in providers](https://supabase.com/dashboard/project/crstiwhylwumglbjxwbo/auth/providers) · [URL configuration](https://supabase.com/dashboard/project/crstiwhylwumglbjxwbo/auth/url-configuration)
-2. Sign in as the PRF super administrator. Use **Users → Add branch** to add locations to the shared branch list. Open **Users → New user** to create the supervisor and HRD accounts first. Enter each user's verified email, name, role, and a unique initial password. Select their existing location from **Assigned branch**. Give each user their password privately. [Live app](https://scpa-prf.vercel.app/)
+2. Sign in as the PRF super administrator. Use **Users → Add branch** to add locations to the shared branch list. Open **Users → New user** to create the supervisor and HRD accounts first. Enter each user's verified email, name, role, and a unique initial password. Select their existing location from **Assigned branch**. Give each user their password privately. [Live app](https://strellas-prf.vercel.app/)
 3. Create or manage **Officer/Agent** accounts and select their Supervisor and HRD approvers. Existing Employee accounts appear as Officer/Agent accounts and keep their sign-in, branches, and request history.
 4. In **Users → Manage**, edit a user's PRF role, branch, assigned approvers, or access status. An inactive profile blocks PRF access and preserves the account and request history. An approver with active assignments must be reassigned before deactivation. The super-admin login opens **Users**, **My requests**, and **Approval inbox**. To submit or review requests, use **Set up my profile** to add your staff profile and configure the approval assignments.
 5. HRD verifies password reset requests. The super administrator sets the replacement password in **Users → Manage → Password reset** and gives it privately to the user. Super-admin passwords are reset through the Supabase administrator. [Supabase admin password reset](https://supabase.com/docs/reference/javascript/auth-admin-updateuserbyid)
@@ -41,4 +41,4 @@ Future changes to Supabase migrations, functions, or function configuration push
 ## Production checks
 
 - User administration uses the [PRF provisioning migration](supabase/migrations/202611270003_prf_admin_provisioning.sql) and the `prf-admin` Edge Function. Grant access only to a verified Auth account through server-managed `app_metadata.prf_super_admin`. Never use editable user metadata for this grant. Record dashboard-applied migrations in the CLI ledger before the next `supabase db push`. [Supabase migration repair](https://supabase.com/docs/guides/deployment/database-migrations)
-- After provisioning, test all three sign-ins. Submit a labeled test request and exercise return, resubmission, and both approvals. Use a second test request for disapproval. Verify in-app status, permissions, and one-page printing in A4 and Letter. Check the transaction rows if Sheets sync is enabled. [Live app](https://scpa-prf.vercel.app/)
+- After provisioning, test all three sign-ins. Submit a labeled test request and exercise return, resubmission, and both approvals. Use a second test request for disapproval. Verify in-app status, permissions, and one-page printing in A4 and Letter. Check the transaction rows if Sheets sync is enabled. [Live app](https://strellas-prf.vercel.app/)
