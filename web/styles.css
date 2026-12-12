@@ -364,7 +364,6 @@ textarea{resize:vertical}
 .account-security h3{font-size:.93rem;letter-spacing:normal;color:var(--deep)}
 .account-security .account-form>.actions{justify-content:flex-start;padding:0;border:0}
 .admin-editor h2{margin-bottom:1rem}
-.branch-editor{max-width:31rem}
 .admin-editor .actions{padding-top:.8rem;border-top:1px solid var(--line)}
 .admin-delete{display:grid;justify-items:start;gap:.55rem;margin-top:1.1rem;padding-top:1rem;border-top:1px solid var(--line)}
 .admin-delete h2{margin:0}
@@ -541,6 +540,10 @@ textarea{resize:vertical}
 .account-picker-options{flex:1 1 auto;min-height:0;min-width:0;margin:0 .9rem;padding:.18rem .6rem;border:1px solid var(--line);border-radius:var(--panel-radius);background:var(--white);overflow:auto;overscroll-behavior:contain}
 .account-picker-options .branch-check{justify-content:space-between;gap:.6rem;min-height:44px;padding:.35rem .14rem;font-size:.9rem;cursor:pointer}
 .account-picker-options .branch-check+.branch-check{border-top:1px solid var(--line)}
+.account-picker-branch{min-inline-size:0;margin:0;padding:0;border:0}
+.account-picker-branch legend{float:left;width:100%;padding:.65rem .14rem .3rem;color:var(--deep);font-size:.8rem;font-weight:800}
+.account-picker-branch legend+.branch-check{clear:both}
+.account-picker-branch+.account-picker-branch{margin-top:.35rem;border-top:2px solid var(--control-border)}
 .account-picker-options .branch-check:has(input:checked){color:var(--deep);font-weight:750}
 .account-picker-options .branch-check input{order:1;appearance:none;display:grid;place-items:center;width:21px;height:21px;min-height:0;margin:0;padding:0;border:1px solid #83978b;border-radius:50%;background:var(--white)}
 .account-picker-options .branch-check input:checked{border-color:var(--green);background:var(--green)}
@@ -749,7 +752,9 @@ textarea{resize:vertical}
 .request-heading .actions:empty{display:none}
 .inbox-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.2rem .65rem}
 .inbox-heading h1{font-size:clamp(1.65rem,3.3vw,2.4rem)}
-.inbox-heading .inbox-count{grid-column:1/-1;margin:0;font-size:.9rem;font-weight:650;font-variant-numeric:tabular-nums}
+.approval-views .option-tab[aria-current=page]{color:var(--deep);background:var(--white);box-shadow:0 1px 3px #102d2819}
+.approval-views .option-tab[aria-current=page] .icon{color:var(--green)}
+.approval-view-count{min-width:1.25rem;padding:.1rem .3rem;border-radius:999px;background:var(--accent-soft);color:var(--deep);font-size:.72rem;font-weight:800;font-variant-numeric:tabular-nums}
 .register-inbox{border:0;background:transparent}
 .register-inbox .request-toolbar{padding:.12rem 0 .7rem;border:0}
 .register-inbox .pagination{background:transparent;border-radius:0;padding-inline:0}
@@ -777,8 +782,7 @@ textarea{resize:vertical}
   .inbox-table :is(.request-status,.data-action){margin-top:.18rem}
 }
 @media(max-width:819px){
-  .inbox-heading .inbox-count{display:flex;align-items:baseline;gap:.58rem;margin-top:.55rem;padding:.7rem .9rem;border-radius:var(--panel-radius);background:var(--feature);color:#e5efe9;line-height:1.25}
-  .inbox-count strong{font-size:1.65rem;color:var(--white);font-weight:800}
+  .approval-views .option-tab{flex-direction:row;min-height:44px}
   .stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;border:0;background:transparent}
   .stat{flex-direction:column;align-items:flex-start;gap:.06rem;border-radius:var(--panel-radius);border:0;background:var(--white)}
   .stat:nth-child(n){border:0}
@@ -814,6 +818,8 @@ textarea{resize:vertical}
   .request-editor .request-option-add .icon{width:20px;height:20px}
   .request-option-add-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 }
+.register .request-toolbar.request-toolbar-search-only{grid-template-columns:minmax(0,1fr)}
+.request-toolbar-search-only .search{grid-column:1/-1}
 @media(min-width:370px) and (max-width:819px){
   .request-editor .request-date-inputs{grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
 }

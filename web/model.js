@@ -53,7 +53,7 @@ const hasApprover = (r, stage, id) => r[`${stage}_ids`]?.includes(id) ?? (r[`${s
 export const canDecide = (r, id) =>
   r.requester_id !== id && ['officer', 'supervisor', 'hrd'].includes(r.status) && hasApprover(r, r.status, id);
 export const skippedApproval = (r, id) => {
-  if (r.requester_id === id) return '';
+  if (r.requester_id === id || r.officer_skipped_supervisor) return '';
   if (hasApprover(r, 'supervisor', id) && ['supervisor', 'hrd'].includes(r.status)) return 'HRD Approver';
   if (hasApprover(r, 'hrd', id) && r.status === 'supervisor') return 'Recruitment Supervisor';
   return '';
@@ -72,7 +72,8 @@ export const eventTitle = e => {
   if (e.action === 'submitted') return 'Request submitted';
   if (e.action === 'edited') return 'Request edited';
   if (e.action === 'resubmitted') return 'Request resubmitted';
-  if (e.action === 'supervisor_review_skipped') return 'Routed directly to HRD Approver';
+  if (e.action === 'supervisor_review_skipped') return e.stage === 'officer'
+    ? 'Recruitment Officer approved and skipped Supervisor review' : 'Routed directly to HRD Approver';
   if (e.action === 'auto_approved') {
     if (e.stage === 'hrd') return 'Automatically approved on HRD submission';
     if (e.stage === 'officer') return 'Recruitment Officer step auto-approved';

@@ -63,7 +63,7 @@ Deno.serve(async (req: Request) => {
       }
       const [profilesResult, membershipsResult, delegatesResult, scopesResult] = await Promise.all([
         db.from('staff')
-          .select('id,name,account_role,agency_supervisor,agency_team_leader,officer_code,active,branch_id,supervisor_override,hrd_override,supervisor_overrides,hrd_overrides,can_override_approval,can_manage_scpa_users,require_officer_approval').in('id', ids),
+          .select('id,name,account_role,agency_supervisor,agency_team_leader,officer_code,active,branch_id,supervisor_override,hrd_override,supervisor_overrides,hrd_overrides,can_override_approval,can_skip_supervisor_approval,can_manage_scpa_users,require_officer_approval').in('id', ids),
         db.from('staff_branch_memberships').select('staff_id,branch_id').in('staff_id', ids).order('branch_id'),
         db.from('prf_coordinator_officers').select('coordinator_id,officer_id').in('coordinator_id', ids),
         db.from('prf_staff_departments').select('staff_id,branch_id,department_id').in('staff_id', ids),
@@ -101,6 +101,7 @@ Deno.serve(async (req: Request) => {
           role: profile?.agency_team_leader ? 'agency_team_leader' : profile?.agency_supervisor ? 'agency_supervisor' : profile?.account_role ?? '',
           officer_code: profile?.officer_code ?? '', active: profile?.active ?? null,
           can_override_approval: profile?.can_override_approval ?? false,
+          can_skip_supervisor_approval: profile?.can_skip_supervisor_approval ?? false,
           can_manage_scpa_users: profile?.can_manage_scpa_users ?? false,
           require_officer_approval: profile?.require_officer_approval ?? true,
           officer_ids: assignedOfficers.get(account.id) ?? [],
@@ -131,7 +132,7 @@ Deno.serve(async (req: Request) => {
   }
   if (!superAdmin && (!['create','save'].includes(action) || !['employee', ...agencyRequesterRoles].includes(values.role)
     || !Array.isArray(values.branch_ids) || values.departments !== undefined
-    || values.can_manage_scpa_users !== undefined || values.can_override_approval === true)) {
+    || values.can_manage_scpa_users !== undefined || values.can_skip_supervisor_approval !== undefined || values.can_override_approval === true)) {
     return reply({ error: 'This account or action is outside your management scope.' }, 403);
   }
   if (action === 'list-prf-records' || action === 'delete-prf-records') {
@@ -289,6 +290,7 @@ Deno.serve(async (req: Request) => {
     if (count !== branchIds.length) return reply({ error: 'Choose active branches.' }, 400);
   }
   if ((values.can_override_approval !== undefined && typeof values.can_override_approval !== 'boolean')
+    || (values.can_skip_supervisor_approval !== undefined && typeof values.can_skip_supervisor_approval !== 'boolean')
     || (values.can_manage_scpa_users !== undefined && typeof values.can_manage_scpa_users !== 'boolean')) {
     return reply({ error: 'Choose valid account permissions.' }, 400);
   }
@@ -313,6 +315,7 @@ Deno.serve(async (req: Request) => {
     ...(agencyRequester ? { officer_ids: values.officer_ids, require_officer_approval: values.require_officer_approval } : {}),
     ...(usesRosters ? { supervisor_ids: values.supervisor_ids, hrd_ids: values.hrd_ids } : {}),
     ...(values.can_override_approval === undefined ? {} : { can_override_approval: values.can_override_approval }),
+    ...(values.can_skip_supervisor_approval === undefined ? {} : { can_skip_supervisor_approval: values.can_skip_supervisor_approval }),
     ...(values.can_manage_scpa_users === undefined ? {} : { can_manage_scpa_users: values.can_manage_scpa_users }) };
   const save = (target: string, creating: boolean) => db.rpc('prf_save_scpa_account', {
     actor_id: user.id, user_id: target, profile, creating,

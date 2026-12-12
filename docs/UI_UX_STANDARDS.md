@@ -151,6 +151,11 @@ patterns, not from the mere presence of a UI filter. Measure before introducing
 cursor pagination, caching, virtualization, or additional indexes. Exact counts
 and deep offsets have costs; do not claim large-scale performance without evidence.
 
+Approvers land in Approval inbox when their queue has requests and in Request
+transactions when it is clear. Transactions exclude requests currently awaiting
+that approver's decision. Keep the two views together in a compact switch on
+mobile, with scope and status filters available in Transactions.
+
 ## Completion and continuity
 
 In the requisition portal, Super Admin opens Users and manages system settings.
@@ -162,6 +167,9 @@ System Admin assigns departments per branch in the account editor. In the PRF
 form, show departments after the branch and clear approval selections that are
 outside the selected scope. Use Recruitment Officer, Recruitment Supervisor,
 and HRD Approver for approval stages. Open PRFs keep their assigned route.
+System Admin may let an individual Recruitment Officer skip Supervisor review
+on an assigned PRF. Require a reason, record it in the timeline, and send the
+PRF to HRD for final approval.
 
 Inspect existing components and reuse them before adding dependencies. Document
 durable user preferences here or in AGENTS.md when they change. Keep local setup

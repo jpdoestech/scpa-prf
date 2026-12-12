@@ -228,11 +228,12 @@ function approvalScope(query, id, view) {
   const officer = `officer_ids.cs.{${id}}`;
   const supervisor = `supervisor_ids.cs.{${id}}`;
   const hrd = `hrd_ids.cs.{${id}}`;
-  if (view === 'override') return query.neq('requester_id', id).or(
+  if (view === 'override') return query.neq('requester_id', id).eq('officer_skipped_supervisor', false).or(
     `and(status.in.(supervisor,hrd),${supervisor}),and(status.eq.supervisor,${hrd})`);
-  return query.or(view === 'assigned'
-    ? `${officer},${supervisor},${hrd}`
-    : `and(status.eq.officer,${officer}),and(status.eq.supervisor,${supervisor}),and(status.eq.hrd,${hrd})`);
+  if (view === 'assigned') return query.or(`${officer},${supervisor},${hrd}`);
+  const pending = `and(status.eq.officer,${officer}),and(status.eq.supervisor,${supervisor}),and(status.eq.hrd,${hrd})`;
+  return view === 'transactions' ? query.or(`requester_id.eq.${id},not.or(${pending})`)
+    : query.neq('requester_id', id).or(pending);
 }
 
 export async function saveOfficerAutoApproval(enabled) {
@@ -279,11 +280,15 @@ export async function dashboard({ mode, id, status, search, page, branchIds = []
     const demoId = demoPeople[demoRole].id;
     const assigned = r => [r.officer_id, r.supervisor_id, r.hrd_id].includes(demoId);
     const override = r => demoPeople[demoRole].canOverrideApproval && skippedApproval(r, demoId);
-    const candidates = demoRows.filter(mode === 'inbox' ? ({ assigned, override, all: r => r.branch_name === demoPeople[demoRole].branch, tagged: r => r.notified_officer_ids?.includes(demoId) }[status] ?? queue) : mine);
+    const scoped = r => assigned(r) || mine(r) || r.notified_officer_ids?.includes(demoId)
+      || (['supervisor', 'hrd'].includes(demoRole) && r.branch_name === demoPeople[demoRole].branch);
+    const views = { assigned, override, tagged: r => r.notified_officer_ids?.includes(demoId) };
+    const candidates = demoRows.filter(mode === 'requests' ? mine : mode === 'inbox' ? queue
+      : r => scoped(r) && !queue(r) && (!views[status] || views[status](r)));
     const matches = (r, s) => !s || ['assigned', 'override', 'all', 'tagged'].includes(s) || r.status === s ||
       (s === 'active' && ['officer', 'supervisor', 'hrd'].includes(r.status)) ||
       (s === 'closed' && ['returned', 'disapproved'].includes(r.status));
-    const visible = candidates.filter(r => matches(r, status) && (mode !== 'inbox' || !inboxStatus || r.status === inboxStatus) &&
+    const visible = candidates.filter(r => matches(r, status) && (!inboxStatus || r.status === inboxStatus) &&
       [r.number, r.form.position, r.form.area, r.requester_name].join(' ').toLowerCase().includes(search.toLowerCase()))
       .sort((a, b) => b.submitted_at.localeCompare(a.submitted_at) || a.id.localeCompare(b.id));
     return {
@@ -297,14 +302,17 @@ export async function dashboard({ mode, id, status, search, page, branchIds = []
       'id,number,requester_name,status,submitted_at,branch_name,department_name:form->>department_name,position:form->>position,area:form->>area,needed:form->>needed,needed_to:form->>needed_to',
       { count: 'exact' },
     );
-    if (mode !== 'inbox') q = q.eq('requester_id', id);
-    else if (s === 'all') q = q.in('branch_id', branchIds);
-    else if (s === 'tagged') q = q.contains('notified_officer_ids', [id]);
-    else q = approvalScope(q, id, s);
+    if (mode === 'requests') q = q.eq('requester_id', id);
+    else if (mode === 'transactions') {
+      q = approvalScope(q, id, 'transactions');
+      if (s === 'tagged') q = q.contains('notified_officer_ids', [id]);
+      else if (s) q = approvalScope(q, id, s);
+    } else if (s === 'all') q = q.in('branch_id', branchIds);
+    else q = approvalScope(q, id);
     if (s === 'active') q = q.in('status', ['officer', 'supervisor', 'hrd']);
     else if (s === 'closed') q = q.in('status', ['returned', 'disapproved']);
     else if (s && !['assigned', 'override', 'all', 'tagged'].includes(s)) q = q.eq('status', s);
-    if (mode === 'inbox' && inboxStatus) q = q.eq('status', inboxStatus);
+    if (inboxStatus) q = q.eq('status', inboxStatus);
     if (term) q = q.ilike('search_text', `%${term.replace(/[\\%_]/g, '\\$&')}%`);
     return q;
   }
