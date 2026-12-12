@@ -672,6 +672,8 @@ textarea{resize:vertical}
   .nav button[aria-current=page]{background:var(--accent-soft)}
   .nav button[aria-current=page] .nav-icon{color:var(--green)}
   .nav .icon{width:21px;height:21px}
+  .approver-nav .nav-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .approver-nav .nav-icon .icon{width:24px;height:24px}
   .nav .pending-count{position:absolute;top:.12rem;inset-inline-end:.1rem;min-width:1.05rem;padding:.08rem .22rem;font-size:.64rem}
   .nav .pending-count:not([hidden]) + .agency-unread-count{inset-inline:.1rem auto}
   .button.profile-button{width:44px;padding:0}
@@ -749,9 +751,6 @@ textarea{resize:vertical}
 .request-heading .actions:empty{display:none}
 .inbox-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.2rem .65rem}
 .inbox-heading h1{font-size:clamp(1.65rem,3.3vw,2.4rem)}
-.approval-views .option-tab[aria-current=page]{color:var(--deep);background:var(--white);box-shadow:0 1px 3px #102d2819}
-.approval-views .option-tab[aria-current=page] .icon{color:var(--green)}
-.approval-view-count{flex:none;min-width:1.25rem;padding:.1rem .3rem;border-radius:999px;background:var(--accent-soft);color:var(--deep);font-size:.72rem;font-weight:800;font-variant-numeric:tabular-nums}
 .register-inbox{border:0;background:transparent}
 .register-inbox .request-toolbar{padding:.12rem 0 .7rem;border:0}
 .register-inbox .pagination{background:transparent;border-radius:0;padding-inline:0}

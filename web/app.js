@@ -146,11 +146,6 @@ function renderApprovalCount() {
   }
   const agencyOption = document.querySelector('#filter option[value="tagged"]');
   if (agencyOption) agencyOption.textContent = `Agency requests${agencyUnreadCount ? ` (${agencyUnreadCount} new)` : ''}`;
-  const count = document.getElementById('inbox-approval-count');
-  if (count) {
-    count.hidden = !approvalCount;
-    count.textContent = approvalCount;
-  }
   const badge = document.getElementById('pending-approval-count');
   if (!badge) return;
   const message = approvalCount === 1 ? '1 request awaiting your approval' : `${approvalCount} requests awaiting your approval`;
@@ -266,20 +261,21 @@ function renderFrame(content) {
   const viewed = currentAccountView();
   const mode = inReadMode() ? 'Read mode' : 'Edit mode';
   const modeAction = `${mode}. Switch to ${inReadMode() ? 'Edit mode' : 'Read mode'}`;
-  const currentSection = ['detail', 'new'].includes(screen) ? screenOrigin : screen === 'options' ? optionOrigin?.mode
+  const section = ['detail', 'new'].includes(screen) ? screenOrigin : screen === 'options' ? optionOrigin?.mode
     : screen === 'drafts' ? 'requests' : screen === 'workforce-request' ? 'workforce' : screen === 'agency-users' ? 'admin' : screen;
-  const section = currentSection === 'transactions' ? 'inbox' : currentSection;
-  const nav = (name, label, glyph) => `<button data-action="${name}" ${section === name ? 'aria-current="page"' : ''}
-    ${name === 'inbox' && !person.agency ? 'aria-describedby="pending-approval-summary"' : ''}><span class="nav-icon">${icon(glyph)}</span><span>${label}</span>
-    ${name === 'inbox' && !person.agency ? '<span id="pending-approval-count" class="pending-count" aria-hidden="true" hidden></span>' : ''}
+  const approverNavigation = person.approver && !person.agency;
+  const nav = (name, label, glyph) => `<button data-action="${name}" title="${label}" ${section === name ? 'aria-current="page"' : ''}
+    ${name === 'inbox' && approverNavigation ? 'aria-describedby="pending-approval-summary"' : ''}><span class="nav-icon">${icon(glyph)}</span><span class="nav-label">${label}</span>
+    ${name === 'inbox' && approverNavigation ? '<span id="pending-approval-count" class="pending-count" aria-hidden="true" hidden></span>' : ''}
     ${name === 'inbox' && person.role === 'employee' ? '<span id="pending-agency-count" class="pending-count agency-unread-count" aria-hidden="true" hidden></span>' : ''}
   </button>`;
   app.innerHTML = `<div class="frame"><aside class="sidebar">${appTitle}
-    <nav class="nav" aria-label="Main navigation">${showMyRequests() ? nav('requests', 'My requests', 'list') : ''}
-      ${person.approver || person.agency ? nav('inbox', person.agency ? 'Requests' : 'Approval inbox', 'inbox') : ''}
+    <nav class="nav${approverNavigation ? ' approver-nav' : ''}" aria-label="Main navigation">${showMyRequests() ? nav('requests', 'My requests', 'list') : ''}
+      ${approverNavigation || person.agency ? nav('inbox', person.agency ? 'Requests' : 'Approval inbox', 'inbox') : ''}
+      ${approverNavigation ? nav('transactions', 'Transactions', 'clock') : ''}
       ${person.superAdmin || person.canManageOptions || canManageAgencyUsers() ? nav('admin', 'Users', 'users') : ''}
-      ${canAccessEmployees() ? nav('workforce', 'Employees', 'users') : ''}</nav>
-    ${person.approver ? '<span id="pending-approval-summary" class="sr-only" role="status"></span>' : ''}
+      ${canAccessEmployees() ? nav('workforce', 'Employees', 'person') : ''}</nav>
+    ${approverNavigation ? '<span id="pending-approval-summary" class="sr-only" role="status"></span>' : ''}
     <header class="page-top"><div class="account${viewed ? ' account-view-controls' : ''}">
       ${viewed ? button('account-view-mode', '', `secondary account-view-mode ${viewed.mode}`,
         inReadMode() ? 'eye' : 'edit', `aria-label="${modeAction}" title="${modeAction}" aria-haspopup="dialog" ${Date.parse(viewed.expiresAt) <= Date.now() ? 'disabled' : ''}`) : ''}
@@ -438,11 +434,6 @@ function listView() {
       ${!mine ? '' : button('drafts', 'Drafts', 'secondary', 'archive')
         + (canStartRequest() ? button('new', '<span class="new-request-label">New request</span>', 'primary new-request-launch', 'plus', 'aria-label="New request" title="New request"') : '')}</div>
     </div>
-    ${queue || transactions ? `<nav class="option-kinds approval-views" aria-label="Approval views">
-      ${button('inbox', 'Approval inbox<span id="inbox-approval-count" class="approval-view-count" aria-hidden="true" hidden></span>',
-        'option-tab', 'inbox', `aria-describedby="pending-approval-summary" ${queue ? 'aria-current="page"' : ''}`)}
-      ${button('transactions', 'Transactions', 'option-tab', 'list', transactions ? 'aria-current="page"' : '')}
-    </nav>` : ''}
     ${mine ? `<dl class="stats" aria-label="Request summary">${groups.map((label, i) =>
       `<div class="stat"><dt>${label}</dt><dd id="count-${i}">–</dd></div>`).join('')}</dl>` : ''}
     <section class="panel register ${mine ? '' : 'register-inbox'}" aria-label="${requestListTitle()}">
@@ -2382,8 +2373,7 @@ app.addEventListener('click', async e => {
     adminDirectory = null;
     await openAdmin(id);
   } else if (requestScreens.includes(action)) {
-    if (action === 'inbox' && person?.approver && !person.agency && target.closest('.nav')) await openApproverWorkspace();
-    else if (person && !person.superAdmin && (action === 'requests' || person.approver || (person.agency && action === 'inbox'))) {
+    if (person && !person.superAdmin && (action === 'requests' || (person.agency ? action === 'inbox' : person.approver))) {
       await goList(action);
     }
   } else if (action === 'retry-user-page') {
