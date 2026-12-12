@@ -770,8 +770,12 @@ function renderAccountForm(account, approvers, branches, branchField, creatingAg
         </div>
         <fieldset class="account-assignments"><legend>Assignments</legend><div class="account-assignment-fields">
           ${branchCheckboxes(branches, assigned, true)}
-          ${person.superAdmin ? assignmentChecklist('department_scopes', 'Assigned departments by branch',
-            departmentChoices, assignedDepartments, 'wide', true) : ''}
+          ${person.superAdmin ? `<div class="wide" data-department-picker ${current.role === 'hrd' ? 'hidden' : ''}>
+            ${assignmentChecklist('department_scopes', 'Assigned departments by branch', departmentChoices, assignedDepartments, '', true)}
+          </div>
+          <p class="muted small wide" data-hrd-departments ${current.role === 'hrd' ? '' : 'hidden'}>
+            HRD approval covers all departments in the assigned branches, including new departments.
+          </p>` : ''}
           ${person.superAdmin ? `<label class="branch-check approval-override-control wide" data-officer-skip ${current.role === 'employee' ? '' : 'hidden'}>
             <input type="checkbox" name="can_skip_supervisor_approval" ${current.can_skip_supervisor_approval ? 'checked' : ''}>
             <span><strong>Allow skipping Recruitment Supervisor review</strong><small>Can approve an assigned PRF and send it directly to HRD. A reason is required.</small></span>
@@ -814,6 +818,12 @@ function renderAccountForm(account, approvers, branches, branchField, creatingAg
 function updateCoordinatorProfile(form) {
   const isCoordinator = agencyRequester(form.elements.role.value);
   form.querySelector('[data-role-purpose]').textContent = rolePurposes[form.elements.role.value] ?? '';
+  const departmentPicker = form.querySelector('[data-department-picker]');
+  if (departmentPicker) {
+    const allDepartments = form.elements.role.value === 'hrd';
+    departmentPicker.hidden = allDepartments;
+    form.querySelector('[data-hrd-departments]').hidden = !allDepartments;
+  }
   const officerSkip = form.querySelector('[data-officer-skip]');
   if (officerSkip) officerSkip.hidden = form.elements.role.value !== 'employee';
   const branchIds = new Set(new FormData(form).getAll('branch_ids'));
@@ -2777,11 +2787,12 @@ app.addEventListener('submit', async event => {
         values.officer_ids = coordinator ? formData.getAll('officer_ids') : [];
         values.require_officer_approval = form.elements.require_officer_approval.value === 'true';
         if (person.superAdmin) {
-          values.departments = formData.getAll('department_scopes').map(scope => {
+          values.departments = values.role === 'hrd' ? [] : formData.getAll('department_scopes').map(scope => {
             const [branch_id, department_id] = JSON.parse(scope);
             return { branch_id, department_id };
           });
-          if (values.action === 'create' && values.branch_ids.some(id => !values.departments.some(scope => scope.branch_id === id))) {
+          if (values.action === 'create' && values.role !== 'hrd'
+            && values.branch_ids.some(id => !values.departments.some(scope => scope.branch_id === id))) {
             throw new Error('Assign at least one department for each branch.');
           }
           const eligible = ['supervisor','hrd'].includes(values.role);

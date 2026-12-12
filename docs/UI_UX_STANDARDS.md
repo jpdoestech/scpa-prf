@@ -167,6 +167,8 @@ System Admin assigns departments per branch in the account editor. In the PRF
 form, show departments after the branch and clear approval selections that are
 outside the selected scope. Use Recruitment Officer, Recruitment Supervisor,
 and HRD Approver for approval stages. Open PRFs keep their assigned route.
+HRD Approvers inherit department coverage from their assigned branches. Show
+that behavior in the account editor when the HRD role is selected.
 System Admin may let an individual Recruitment Officer skip Supervisor review
 on an assigned PRF. Require a reason, record it in the timeline, and send the
 PRF to HRD for final approval.
