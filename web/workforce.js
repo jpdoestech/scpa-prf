@@ -11,7 +11,8 @@ const permissions = {
   pool: 'Manage private candidate shortlist', share: 'Share employee remarks with the client',
 };
 const roles = {
-  employee: 'Officer/Agent', coordinator: 'Agency Coordinator', agency_supervisor: 'Agency Supervisor', supervisor: 'Supervisor Approver', hrd: 'HRD Approver',
+  employee: 'Recruitment Officer', coordinator: 'Agency Coordinator', agency_team_leader: 'Agency Team Leader',
+  agency_supervisor: 'Agency Supervisor', supervisor: 'Recruitment Supervisor', hrd: 'HRD Approver',
   other: 'Other staff', agency_admin: 'Agency Admin', agency_staff: 'Agency Staff',
 };
 

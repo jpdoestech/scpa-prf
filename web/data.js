@@ -8,6 +8,7 @@ export const pageSize = 10;
 const demoPeople = {
   employee: { id: 'demo-employee', name: 'Mika Reyes', branch: 'Metro Manila', approver: true, role: 'employee' },
   coordinator: { id: 'demo-coordinator', name: 'Jemarie Balunos', branch: 'Metro Manila', approver: false, role: 'coordinator' },
+  agency_team_leader: { id: 'demo-agency-team-leader', name: 'Casey Cruz', branch: 'Metro Manila', approver: false, role: 'agency_team_leader' },
   agency_supervisor: { id: 'demo-agency-supervisor', name: 'Jose P. Rizal', branch: 'Metro Manila', approver: false, role: 'agency_supervisor' },
   supervisor: { role: 'supervisor', id: 'demo-supervisor', name: 'Alex Garcia', branch: 'Metro Manila', approver: true, canOverrideApproval: true },
   hrd: { id: 'demo-hrd', name: 'Jamie Santos', branch: 'Main Office', approver: true, role: 'hrd', canOverrideApproval: true },
@@ -170,16 +171,21 @@ export async function requestOptions() {
 }
 
 export async function optionDirectory(kind) {
+  if (kind === 'department') return unwrap(await supabase.rpc('prf_department_directory'));
   return unwrap(await supabase.rpc('prf_option_directory', { option_kind: kind }));
 }
 
 export async function editRequestOption(kind, id, action, name = null) {
+  if (kind === 'department') return unwrap(await supabase.rpc('prf_edit_department', {
+    department_key: id, department_action: action, department_name: name,
+  }));
   unwrap(await supabase.rpc('prf_edit_request_option', {
     option_kind: kind, option_id: id, option_action: action, option_name: name,
   }));
 }
 
 export async function addRequestOption(kind, name) {
+  if (kind === 'department') return unwrap(await supabase.rpc('prf_add_department', { department_name: name })).name;
   if (!config.demo) return unwrap(await supabase.rpc('prf_add_request_option', {
     option_kind: kind, option_name: name,
   }));
@@ -288,7 +294,7 @@ export async function dashboard({ mode, id, status, search, page, branchIds = []
 
   function query(s, term) {
     let q = supabase.from('requests').select(
-      'id,number,requester_name,status,submitted_at,branch_name,position:form->>position,area:form->>area,needed:form->>needed,needed_to:form->>needed_to',
+      'id,number,requester_name,status,submitted_at,branch_name,department_name:form->>department_name,position:form->>position,area:form->>area,needed:form->>needed,needed_to:form->>needed_to',
       { count: 'exact' },
     );
     if (mode !== 'inbox') q = q.eq('requester_id', id);
@@ -425,12 +431,12 @@ export async function submit({ id, form, version }) {
   let row = demoRows.find(r => r.id === id);
   const at = new Date().toISOString();
   const action = row ? (row.status === 'returned' ? 'resubmitted' : 'edited') : 'submitted';
-  if (!row && !['employee', 'coordinator', 'agency_supervisor'].includes(demoRole)) throw new Error('Switch to Officer/Agent or an agency requester to submit a sample request.');
+  const agencyRequester = ['coordinator', 'agency_team_leader', 'agency_supervisor'].includes(demoRole);
+  if (!row && demoRole !== 'employee' && !agencyRequester) throw new Error('Switch to Recruitment Officer or an agency requester to submit a sample request.');
   if (row && (!canEditRequest(row, demoPeople[demoRole].id) || row.version !== version)) {
     throw new Error('This request has changed. Refresh it before submitting.');
   }
   const { branch, officer_ids: officerIds, officer_id: officerId, ...details } = form;
-  const agencyRequester = ['coordinator', 'agency_supervisor'].includes(demoRole);
   const delegate = row?.officer_id ?? officerIds?.[0] ?? officerId;
   if (agencyRequester && ((delegate && delegate !== demoPeople.employee.id) || branch !== 'Metro Manila')) {
     throw new Error('Choose an assigned Officer/Agent for this branch.');

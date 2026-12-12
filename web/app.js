@@ -93,7 +93,8 @@ let agencyAccountsDirectory;
 let paper = 'A4';
 let searchTimer;
 let requestListReturn;
-const optionKinds = { branch: 'Branch', position: 'Position title', area: 'Assigned area' };
+const optionKinds = { branch: 'Branch', position: 'Position title', area: 'Assigned area', department: 'Department' };
+const adminOption = kind => ['branch', 'department'].includes(kind);
 let optionKind = 'branch';
 let optionOrigin;
 const printPreview = document.getElementById('print-preview');
@@ -131,7 +132,7 @@ function setProfilePhoto(photo) {
 
 const adminDisplayName = () => {
   const name = accountUser?.user_metadata?.prf_display_name;
-  return typeof name === 'string' && name.trim() ? name.trim().slice(0, 100) : 'PRF super admin';
+  return typeof name === 'string' && name.trim() ? name.trim().slice(0, 100) : 'System Admin';
 };
 
 let agencyUnreadCount = 0;
@@ -277,7 +278,7 @@ function renderFrame(content) {
       ${viewed ? button('account-view-mode', '', `secondary account-view-mode ${viewed.mode}`,
         inReadMode() ? 'eye' : 'edit', `aria-label="${modeAction}" title="${modeAction}" aria-haspopup="dialog" ${Date.parse(viewed.expiresAt) <= Date.now() ? 'disabled' : ''}`) : ''}
       ${config.demo ? `<select id="demo-role" aria-label="Demo role">
-        ${Object.entries({ employee: 'Officer/Agent', coordinator: 'Agency Coordinator', agency_supervisor: 'Agency Supervisor', supervisor: 'Supervisor Approver', hrd: 'HRD Approver' })
+        ${Object.entries(roleLabels).filter(([key]) => key !== 'other')
           .map(([key, label]) => `<option value="${key}" ${key === currentDemoRole() ? 'selected' : ''}>${label}</option>`).join('')}
       </select>${button('settings', '', 'secondary demo-settings', 'sliders', 'aria-label="Settings" title="Settings" aria-haspopup="dialog"')}` : `<details class="account-menu">
         <summary class="button secondary profile-button" aria-label="Account menu">
@@ -384,7 +385,7 @@ async function openSettings(trigger) {
     <p id="option-dialog-description">Choose how closely list rows are spaced in this browser.</p>
     <h3 id="list-density-heading">List density</h3>${densityControl()}
     ${person.role === 'employee' && !inReadMode() ? `<label class="branch-check"><input type="checkbox" name="officer-auto-approval" ${person.officerAutoApprove ? 'checked' : ''}>
-      <span><strong>Auto-approve Officer/Agent review</strong><small>Applies to future submissions that name you. Supervisor and HRD review still follow.</small></span></label>` : ''}</div>
+      <span><strong>Auto-approve Recruitment Officer review</strong><small>Applies to branch-only PRFs that name you.</small></span></label>` : ''}</div>
     ${optionDialogFooter('apply', 'Apply', 'check')}`, launcher,
     { compact: true, alert: false, save: async form => {
       const settings = new FormData(form);
@@ -479,9 +480,9 @@ function renderList() {
     <tbody role="rowgroup">${result.rows.map(r => `<tr class="request-row" role="row">
       ${inbox ? '' : `<td class="record-number" role="cell">${escape(prfNumber(r))}</td>`}
       <td class="request-identity" role="cell"><div class="request-row-title"><span class="request-row-icon" aria-hidden="true">${icon('list')}</span>
-        <div><strong>${escape(r.form.position)}</strong><small>${escape(inbox ? r.requester_name : r.form.area)}${inbox && r.branch_name ? `<span class="inbox-mobile-branch" aria-hidden="true"> · ${escape(r.branch_name)}</span>` : ''}</small>
+        <div><strong>${escape(r.form.position)}</strong><small>${escape(inbox ? r.requester_name : [r.form.area, r.department_name].filter(Boolean).join(' · '))}${inbox && r.branch_name ? `<span class="inbox-mobile-branch" aria-hidden="true"> · ${escape([r.branch_name, r.department_name].filter(Boolean).join(' · '))}</span>` : ''}</small>
         ${inbox && r.number ? `<small class="inbox-record-number">${escape(r.number)}</small>` : ''}</div></div></td>
-      ${inbox ? `<td class="inbox-branch" role="cell">${escape(r.branch_name || '—')}</td>` : ''}
+      ${inbox ? `<td class="inbox-branch" role="cell">${escape(r.branch_name || '—')}${r.department_name ? `<br><small>${escape(r.department_name)}</small>` : ''}</td>` : ''}
       <td class="request-submitted" role="cell"><span class="due-label" aria-hidden="true">Requested</span> ${escape(approvalTime(r.submitted_at, true))}</td>
       <td class="due" role="cell"><span class="due-label" aria-hidden="true">Needed</span> ${escape(neededDateRange(r.form))}</td>
       <td class="request-status" role="cell">${badge(r.status)}</td>
@@ -615,10 +616,20 @@ let adminRole = '';
 let adminLauncher = '';
 let adminDirty = false;
 let prfRecordReview;
-const agencyRequester = role => ['coordinator', 'agency_supervisor'].includes(role);
+const agencyRequester = role => ['coordinator', 'agency_team_leader', 'agency_supervisor'].includes(role);
 const branchApprover = () => ['supervisor', 'hrd'].includes(person.role);
-const roleLabels = { agency_supervisor: 'Agency Supervisor', employee: 'Officer/Agent', coordinator: 'Agency Coordinator', supervisor: 'Supervisor Approver', hrd: 'HRD Approver', other: 'Other staff' };
-const userRole = account => account.superAdmin ? 'Super admin' : roleLabels[account.role] ?? 'Unassigned';
+const roleLabels = { coordinator: 'Agency Coordinator', agency_team_leader: 'Agency Team Leader', agency_supervisor: 'Agency Supervisor',
+  employee: 'Recruitment Officer', supervisor: 'Recruitment Supervisor', hrd: 'HRD Approver', other: 'Other staff' };
+const rolePurposes = {
+  coordinator: 'Requester. Creates PRFs for the agency.',
+  agency_team_leader: 'Requester. Creates PRFs on behalf of an agency team.',
+  agency_supervisor: 'Requester. Creates PRFs for agency operations.',
+  employee: 'Client Officer/Agent. Creates PRFs and performs first-level approval.',
+  supervisor: 'Client Supervisor. Performs second-level approval. Can request when enabled.',
+  hrd: 'Performs final approval. Can request when enabled.',
+  other: 'Creates PRFs and follows the assigned approval route.',
+};
+const userRole = account => account.superAdmin ? 'System Admin' : roleLabels[account.role] ?? 'Unassigned';
 const accountAccessBadge = account => account.superAdmin ? '<span class="muted">—</span>'
   : `<span class="badge ${account.active === true ? 'approved' : account.active === false ? 'disapproved' : ''}">${account.active === true ? 'Active' : account.active === false ? 'Inactive' : 'Profile pending'}</span>`;
 
@@ -644,7 +655,8 @@ function renderUserRows(matches, total) {
 }
 
 function assignmentChecklist(name, label, options, assigned, wide = '', sheet = false) {
-  const glyph = { branches: 'building', branch_ids: 'building', supervisor_ids: 'users', hrd_ids: 'check', officer_ids: 'users' }[name];
+  const glyph = { branches: 'building', branch_ids: 'building', department_scopes: 'building',
+    supervisor_ids: 'users', department_supervisor_ids: 'users', hrd_ids: 'check', officer_ids: 'users' }[name];
   const count = `<span data-assignment-count>${options.filter(option => assigned.includes(option.id)).length} selected</span>`;
   const choices = `<fieldset aria-label="${escape(label)}" class="assignment-checklist" ${sheet ? 'hidden' : ''}>
       ${options.length ? options.map(option => `<label class="branch-check">
@@ -684,6 +696,11 @@ function renderAccountForm(account, approvers, branches, branchField, creatingAg
   const roles = Object.entries(roleLabels).filter(([id]) =>
     agency ? agencyRequester(id) : !agencyRequester(id) && (person.superAdmin || id === 'employee'));
   const assigned = current.branch_ids ?? (current[branchField] ? [current[branchField]] : []);
+  const departmentKey = (branch, department) => JSON.stringify([branch, department]);
+  const assignedDepartments = (current.departments ?? []).map(scope => departmentKey(scope.branch_id, scope.department_id));
+  const departmentChoices = branches.flatMap(branch => (adminDirectory?.departments ?? []).map(dept => ({
+    id: departmentKey(branch.id, dept.id), name: `${branch.name} · ${dept.name}`, active: branch.active && dept.active,
+  }))).filter(dept => dept.active !== false || assignedDepartments.includes(dept.id));
   const selected = (key, value) => current[key] === value ? 'selected' : '';
   const officerIds = current.officer_ids ?? [];
   const officers = managedAccounts.filter(p => p.id !== current.id && p.role === 'employee' && (p.active || officerIds.includes(p.id)));
@@ -713,12 +730,15 @@ function renderAccountForm(account, approvers, branches, branchField, creatingAg
           ${field('account-role', 'Role', identityLocked
             ? `<input value="${escape(roleLabels[current.role])}" readonly><input type="hidden" name="role" value="${escape(current.role)}">`
             : `<select name="role" required><option value="">Choose a role</option>${roles
-              .map(([id, label]) => `<option value="${id}" ${selected('role', id)}>${label}</option>`).join('')}</select>`)}
+              .map(([id, label]) => `<option value="${id}" ${selected('role', id)}>${label}</option>`).join('')}</select>`)
+          + '<small class="muted" data-role-purpose>' + escape(rolePurposes[current.role] ?? '') + '</small>'}
           ${creating ? '' : field('account-active', 'PRF access', `<select name="active"><option value="true"${current.active !== false ? ' selected' : ''}>Active</option><option value="false"${current.active === false ? ' selected' : ''}>Inactive</option></select>`)}
           ${creating ? password('Initial password') : ''}
         </div>
         <fieldset class="account-assignments"><legend>Assignments</legend><div class="account-assignment-fields">
           ${branchCheckboxes(branches, assigned, true)}
+          ${person.superAdmin ? assignmentChecklist('department_scopes', 'Assigned departments by branch',
+            departmentChoices, assignedDepartments, 'wide', true) : ''}
           ${person.superAdmin ? `<label class="branch-check approval-override-control wide" data-approver-permission ${['supervisor', 'hrd'].includes(current.role) ? '' : 'hidden'}>
             <input type="checkbox" name="can_override_approval" ${current.can_override_approval ? 'checked' : ''}>
             <span><strong>Allow approval override</strong><small>Can skip the other approval step on assigned PRFs. A reason is required.</small></span>
@@ -731,18 +751,18 @@ function renderAccountForm(account, approvers, branches, branchField, creatingAg
             ${field('officer-code', 'Officer/Agent code', `<input name="officer_code" value="${escape(current.officer_code ?? '')}" maxlength="16" pattern="[A-Za-z0-9]+"
               placeholder="Generated from initials" aria-describedby="officer-code-help"><small id="officer-code-help">Use letters and numbers. Leave blank to keep or generate the code.</small>`)}
           </div>
-          <div class="field-grid account-rosters" data-approval-rosters ${agencyRequester(current.role) ? 'hidden' : ''}>
-            ${approver('Assigned supervisors', 'supervisor')}
+          <div class="field-grid account-rosters" data-approval-rosters ${agencyRequester(current.role) && !person.superAdmin ? 'hidden' : ''}>
+            ${approver('Assigned Recruitment Supervisors', 'supervisor')}
             ${approver('Assigned HRD approvers', 'hrd')}
-            <p class="muted small wide">One assigned approver per stage can act within the request’s branch.</p>
+            <p class="muted small wide">One eligible approver per stage can act. If a roster is empty, new PRFs use the approvers assigned to the branch and department.</p>
           </div>
           <div class="account-assignment-fields" data-coordinator-profile ${agencyRequester(current.role) ? '' : 'hidden'}>
-            ${assignmentChecklist('officer_ids', 'Assigned Officer/Agent accounts', officers, officerIds, 'wide', true)}
+            ${assignmentChecklist('officer_ids', 'On-behalf-of Recruitment Officers', officers, officerIds, 'wide', true)}
             <p class="muted small wide" data-no-officers hidden>No active Officer/Agent accounts share the selected branches.</p>
             ${field('officer-approval', 'Officer/Agent approval', `<select name="require_officer_approval">
               <option value="true">Require approval</option>
               <option value="false" ${current.require_officer_approval === false ? 'selected' : ''}>Auto-approve this step</option>
-            </select><small>When selections share the same approvers, the request uses that route. Otherwise it uses the branch defaults.</small>`, 'wide')}
+            </select><small>Applies to existing branch-only PRFs. New department PRFs start at Recruitment Officer review.</small>`, 'wide')}
           </div>
         </div></fieldset><div class="actions">${creating ? submitButton('Create account', 'plus') : submitButton('Save changes', 'check')}</div>
       </form></section>
@@ -756,13 +776,24 @@ function renderAccountForm(account, approvers, branches, branchField, creatingAg
 
 function updateCoordinatorProfile(form) {
   const isCoordinator = agencyRequester(form.elements.role.value);
+  form.querySelector('[data-role-purpose]').textContent = rolePurposes[form.elements.role.value] ?? '';
+  const branchIds = new Set(new FormData(form).getAll('branch_ids'));
+  const departmentInputs = [...form.querySelectorAll('input[name="department_scopes"]')];
+  if (departmentInputs.length) {
+    for (const input of departmentInputs) {
+      input.closest('label').hidden = input.disabled = !branchIds.has(JSON.parse(input.value)[0]);
+      if (input.disabled) input.checked = false;
+    }
+    const picker = departmentInputs[0].closest('.account-assignment-picker');
+    updateAssignmentCount(picker.querySelector('fieldset'));
+    picker.querySelector('button').disabled = departmentInputs.every(input => input.disabled);
+  }
   form.querySelector('[data-officer-code]').hidden = form.elements.role.value !== 'employee';
   form.elements.officer_code.disabled = form.elements.role.value !== 'employee';
   const panel = form.querySelector('[data-coordinator-profile]');
   panel.hidden = !isCoordinator;
-  form.querySelector('[data-approval-rosters]').hidden = isCoordinator;
+  form.querySelector('[data-approval-rosters]').hidden = isCoordinator && !person.superAdmin;
   if (!isCoordinator) return;
-  const branchIds = new Set(new FormData(form).getAll('branch_ids'));
   for (const branch of adminDirectory?.branches ?? []) if (branch.active === false) branchIds.delete(branch.id);
   const eligible = new Set(managedAccounts.filter(account => account.active && account.role === 'employee' &&
     account.branch_ids?.some(id => branchIds.has(id))).map(account => account.id));
@@ -871,7 +902,7 @@ async function openClientUsers(message, focusTab) {
         <label class="search user-search">${icon('search')}
           <input id="user-search" type="search" value="${escape(adminSearch)}" aria-label="Search users" placeholder="${person.superAdmin ? 'Name, email, or branch' : 'Name or branch'}"></label>
         ${person.superAdmin ? `<select id="user-role-filter" aria-label="Filter by role">
-          <option value="">All roles</option>${Object.entries({ super_admin: 'Super admin', ...roleLabels }).filter(([role]) => !agencyRequester(role)).concat([['unassigned', 'Unassigned']]).map(([id, label]) =>
+          <option value="">All roles</option>${Object.entries({ super_admin: 'System Admin', ...roleLabels }).filter(([role]) => !agencyRequester(role)).concat([['unassigned', 'Unassigned']]).map(([id, label]) =>
             `<option value="${id}"${adminRole === id ? ' selected' : ''}>${escape(label)}</option>`).join('')}
         </select>` : ''}
         <p id="user-count" class="user-count" role="status" tabindex="-1"></p></header>
@@ -1103,10 +1134,11 @@ function optionNameField(kind) {
   return field('new-option-name', optionKinds[kind], '<input name="name" maxlength="100" autocomplete="off" required autofocus pattern=".*\\S.*">');
 }
 
-function requestOptionFields(options, values, officerField) {
+function requestOptionFields(options, values, routingFields) {
   return [
-    requestOptionField('branch', 'Branch', person.superAdmin ? 'Add branch' : '', options.branch, values.branch),
-    officerField,
+    edit?.department_id ? `<div class="field"><strong>Branch</strong><p>${escape(edit.branch_name)}</p></div>`
+      : requestOptionField('branch', 'Branch', '', options.branch, values.branch),
+    routingFields,
     requestOptionField('position', 'Position title', 'Add position title', options.position, values.position),
     requestOptionField('area', 'Assigned area / store', 'Add assigned area', options.area, values.area),
   ].join('');
@@ -1127,12 +1159,25 @@ function formView(options) {
     : input(name, label, 'text', 'maxlength="650"', 'wide');
   const delegate = !edit && agencyRequester(person.role);
   requestEditorOptions = options;
+  const scoped = !edit && Array.isArray(options.departments);
+  const routes = options.departments ?? [];
+  const supervisors = [...new Map(routes.flatMap(route => route.supervisors.map(s => [s.id, s]))).values()];
+  const routeFields = scoped ? `${field('request-department', 'Department',
+    '<select name="department_id" required></select>')}
+    ${!routes.length ? '<p class="muted small wide">Ask System Admin to assign a branch and department before submitting.</p>' : ''}
+    ${delegate ? `<div data-request-supervisors class="wide">
+      ${assignmentChecklist('department_supervisor_ids', 'Assigned Recruitment Supervisors',
+        supervisors, values.department_supervisor_ids ?? [], '', true)}
+      <small>No Recruitment Supervisor is assigned to this branch and department.</small>
+      <p class="muted small" data-request-hrd hidden></p>
+    </div>` : ''}` : edit?.form.department_name
+    ? `<div class="field"><strong>Department</strong><p>${escape(edit.form.department_name)}</p></div>` : '';
   const officerField = delegate ? `<div data-request-officers class="field wide">
     ${assignmentChecklist('officer_ids', 'Request on behalf of (optional)', (options.officers ?? []).map(officer => ({
       ...officer, name: officer.code ? `${officer.name} · ${officer.code}` : officer.name,
     })), values.officer_ids ?? [values.officer_id], '', true)}
-    <small>Officer/Agents in this branch will be notified.</small>
-    <small id="officer-availability" hidden>No assigned Officer/Agent covers this branch.</small>
+    <small>${scoped ? 'Recruitment Officers in this department will be notified.' : 'Recruitment Officers in this branch will be notified.'}</small>
+    <small id="officer-availability" hidden>No assigned Recruitment Officer is available for this selection.</small>
   </div>`
     : edit?.officer_name ? `<div class="field"><strong>Request on behalf of</strong><p>${escape(edit.officer_name)}</p></div>` : '';
 
@@ -1148,7 +1193,8 @@ function formView(options) {
         ? '<p class="muted small">Saving changes rechecks whether Officer/Agent review is required.</p>' : ''}
       <section class="panel request-panel" aria-labelledby="personnel-heading">
         <h2 id="personnel-heading">${icon('users')}Personnel needed</h2><div class="field-grid">
-        ${requestOptionFields(options, { ...values, branch: edit?.branch_name ?? draft?.form.branch ?? person.branch }, officerField)}
+        ${requestOptionFields(scoped ? { ...options, branch: [...new Set(routes.map(route => route.branch))] } : options,
+          { ...values, branch: edit?.branch_name ?? draft?.form.branch ?? person.branch }, routeFields + officerField)}
         ${input('headcount', 'Number of personnel', 'text', 'inputmode="numeric" pattern="[1-9][0-9]{0,3}" title="Enter a whole number from 1 to 9,999." required')}
         <fieldset class="request-dates"><legend>Date needed</legend><div class="request-date-inputs">
           ${input('needed', 'From', 'date', 'aria-label="Date needed from" required')}
@@ -1186,7 +1232,7 @@ function formView(options) {
   conditionalFields();
   const form = document.getElementById('request-form');
   updateAssignmentRemarkPreview(form.elements.assignment_remarks);
-  updateOfficerChoices(form);
+  updateRequestRouting(form, values.department_id);
   window.scrollTo(0, 0);
   app.querySelector('h1').focus({ preventScroll: true });
 }
@@ -1202,18 +1248,44 @@ function updateAssignmentRemarkPreview(input) {
   })));
 }
 
-function updateOfficerChoices(form) {
-  const picker = form.querySelector('[data-request-officers]');
+function filterRequestPicker(picker, eligible) {
   if (!picker) return;
-  const eligible = new Set((requestEditorOptions.officers ?? [])
-    .filter(officer => officer.branches.includes(form.elements.branch.value)).map(officer => officer.id));
   for (const option of picker.querySelectorAll('input[type="checkbox"]')) {
     option.closest('label').hidden = option.disabled = !eligible.has(option.value);
     if (option.disabled) option.checked = false;
   }
   updateAssignmentCount(picker.querySelector('fieldset'));
   picker.querySelector('button').disabled = !eligible.size;
-  form.querySelector('#officer-availability').hidden = Boolean(eligible.size) || !form.elements.branch.value;
+}
+
+function updateRequestRouting(form, department = form.elements.department_id?.value) {
+  const branch = form.elements.branch?.value;
+  const departmentInput = form.elements.department_id;
+  const routes = (requestEditorOptions.departments ?? []).filter(route => route.branch === branch);
+  if (departmentInput) {
+    departmentInput.replaceChildren(new Option('Select a department', ''),
+      ...routes.map(route => new Option(route.name, route.id)));
+    departmentInput.value = routes.some(route => route.id === department) ? department : '';
+  }
+  const route = routes.find(route => route.id === departmentInput?.value);
+  const supervisors = form.querySelector('[data-request-supervisors]');
+  if (supervisors) {
+    const eligible = new Set(route?.supervisors.map(s => s.id));
+    filterRequestPicker(supervisors, eligible);
+    supervisors.querySelector('small').hidden = !route || eligible.size > 0;
+    const hrd = supervisors.querySelector('[data-request-hrd]');
+    hrd.hidden = !route;
+    hrd.textContent = route?.hrd?.length ? `Final approval · ${route.hrd.join(', ')}`
+      : 'No HRD Approver is assigned to this branch and department.';
+  }
+  const officers = form.querySelector('[data-request-officers]');
+  if (officers) {
+    const eligible = new Set((requestEditorOptions.officers ?? []).filter(officer => departmentInput
+      ? officer.departments?.some(scope => scope.branch === branch && scope.id === route?.id)
+      : officer.branches.includes(branch)).map(officer => officer.id));
+    filterRequestPicker(officers, eligible);
+    form.querySelector('#officer-availability').hidden = eligible.size > 0 || !branch || (departmentInput && !route);
+  }
 }
 
 function conditionalFields() {
@@ -1280,9 +1352,9 @@ function detailView() {
     ${latestChanges.length ? requestChangeComparison(latestChanges, 'timeline-changes review-changes')
       : `<p class="muted small">${latestEdit.changes ? 'No field values changed in the latest update.' : 'Before and after values were unavailable for this edit.'}</p>`}
     </div></details>` : '';
-  const approvalDates = fieldEntry(r.officer_approval_required ? 'Officer/Agent approved' : 'Officer/Agent step auto-approved', approvalTime(r.officer_at)) +
-    fieldEntry('Supervisor approved', approvalTime(r.supervisor_at)) +
-    fieldEntry(r.hrd_submission_auto_approved ? 'Automatically approved' : 'HRD approved', approvalTime(r.hrd_at));
+  const approvalDates = fieldEntry(r.officer_approval_required ? 'Recruitment Officer approved' : 'Recruitment Officer step auto-approved', approvalTime(r.officer_at)) +
+    fieldEntry('Recruitment Supervisor approved', approvalTime(r.supervisor_at)) +
+    fieldEntry(r.hrd_submission_auto_approved ? 'Automatically approved' : 'HRD Approver approved', approvalTime(r.hrd_at));
   renderFrame(`<div class="heading request-detail-toolbar">
       ${backButton('back', requestBackLabel(screenOrigin))}</div>
     <div class="heading request-detail-heading"><div class="request-detail-summary"><p class="record-number">${escape(prfNumber(r))}</p><h1 tabindex="-1">${escape(f.position)}</h1>
@@ -1298,6 +1370,7 @@ function detailView() {
         <div class="request-detail-groups">
         <div><h3>Personnel needed</h3><dl class="details">
         ${fieldEntry('Requested by', r.requester_name)}${fieldEntry('Branch / office', r.branch_name)}
+        ${fieldEntry('Department', f.department_name)}
         ${fieldEntry('Assigned area / store', f.area)}${fieldEntry('Headcount', f.headcount)}
         ${fieldEntry('Date requested', approvalTime(r.submitted_at, true))}${fieldEntry('Date needed', neededDateRange(f))}
         </dl></div><div><h3>Assignment</h3><dl class="details">
@@ -1378,6 +1451,7 @@ async function openRecord(id, origin = screenOrigin, message = '') {
 function requestFormValues(formData, form) {
   const values = Object.fromEntries(formData);
   if (form.querySelector('[data-request-officers]')) values.officer_ids = formData.getAll('officer_ids');
+  if (form.querySelector('[data-request-supervisors]')) values.department_supervisor_ids = formData.getAll('department_supervisor_ids');
   return values;
 }
 
@@ -1567,7 +1641,8 @@ async function manageOption(target, option) {
   const kind = optionKind;
   let action = target.dataset.optionAction;
   if (!action) {
-    const choices = ['rename', option.active ? 'deactivate' : 'activate', 'delete'];
+    const choices = ['rename', option.active ? 'deactivate' : 'activate'];
+    if (kind !== 'department') choices.push('delete');
     const selected = await optionDialog(option.name, `<div class="option-sheet-actions directory-option-actions">${choices.map(key => {
       const { label, icon: glyph } = optionActions[key];
       return `<button class="button secondary ${key === 'delete' ? 'option-delete' : ''}" type="submit" value="${key}"><span class="option-action-icon">${icon(glyph)}</span>${label}${icon('next')}</button>`;
@@ -1604,10 +1679,10 @@ async function openRequestOptions(message = '', focusTab = false, focusEntry = '
   const label = optionKinds[optionKind];
   const back = backButton('close-options', optionOrigin?.mode === 'admin' ? 'Back to users'
     : optionOrigin?.mode === 'inbox' ? 'Back to approval inbox' : 'Back to requests');
-  const tabIcons = { branch: 'building', position: 'briefcase', area: 'pin' };
+  const tabIcons = { branch: 'building', position: 'briefcase', area: 'pin', department: 'building' };
   const heading = `<div class="heading register-heading option-heading"><h1 tabindex="-1">Request options</h1>${back}</div>
     <div class="option-kinds" role="tablist" aria-label="Option categories">${Object.entries(optionKinds)
-      .filter(([kind]) => kind !== 'branch' || person.superAdmin).map(([kind, title]) =>
+      .filter(([kind]) => !adminOption(kind) || person.superAdmin).map(([kind, title]) =>
       button('option-kind', title, 'option-tab', tabIcons[kind], `data-id="${kind}" id="option-tab-${kind}" role="tab"
         aria-controls="option-panel" aria-selected="${kind === optionKind}" tabindex="${kind === optionKind ? 0 : -1}"`)).join('')}</div>`;
   const scroll = message ? window.scrollY : 0;
@@ -1632,7 +1707,7 @@ async function openRequestOptions(message = '', focusTab = false, focusEntry = '
           <div class="actions option-desktop-actions">${button('edit-option', 'Rename', 'secondary', 'edit', 'data-option-action="rename" aria-haspopup="dialog"')}
           ${button('edit-option', option.active ? 'Deactivate' : 'Activate', 'secondary',
             option.active ? 'archive' : 'check', `data-option-action="${option.active ? 'deactivate' : 'activate'}" aria-haspopup="dialog"`)}
-          ${button('edit-option', 'Delete', 'secondary option-delete', 'trash',
+            ${optionKind === 'department' ? '' : button('edit-option', 'Delete', 'secondary option-delete', 'trash',
             'data-option-action="delete" aria-haspopup="dialog"')}</div>
         </li>`;
       }).join('')}</ul>` : '<p class="empty">No options yet.</p>'}
@@ -1992,8 +2067,8 @@ app.addEventListener('change', async e => {
     conditionalFields();
   } else if (target.name === 'needed' && target.form?.id === 'request-form') {
     target.form.elements.needed_to.min = target.value;
-  } else if (target.name === 'branch' && target.form?.id === 'request-form') {
-    updateOfficerChoices(target.form);
+  } else if (['branch', 'department_id'].includes(target.name) && target.form?.id === 'request-form') {
+    updateRequestRouting(target.form, target.name === 'branch' ? '' : target.value);
   } else if (target.name === 'role' && target.form?.id === 'admin-form') {
     for (const permission of target.form.querySelectorAll('[data-approver-permission]')) permission.hidden = !['supervisor','hrd'].includes(target.value);
     updateCoordinatorProfile(target.form);
@@ -2173,7 +2248,7 @@ app.addEventListener('click', async e => {
       }
     }
     await openRequestOptions();
-  } else if (action === 'option-kind' && Object.hasOwn(optionKinds, id) && (id !== 'branch' || person.superAdmin)) {
+  } else if (action === 'option-kind' && Object.hasOwn(optionKinds, id) && (!adminOption(id) || person.superAdmin)) {
     optionKind = id;
     await openRequestOptions('', true);
   } else if (action === 'close-options') {
@@ -2675,11 +2750,18 @@ app.addEventListener('submit', async event => {
         values.branch_ids = formData.getAll('branch_ids');
         if (!values.branch_ids.length) throw new Error('Choose at least one branch.');
         const coordinator = agencyRequester(values.role);
-        values.supervisor_ids = coordinator ? [] : formData.getAll('supervisor_ids');
-        values.hrd_ids = coordinator ? [] : formData.getAll('hrd_ids');
+        values.supervisor_ids = formData.getAll('supervisor_ids');
+        values.hrd_ids = formData.getAll('hrd_ids');
         values.officer_ids = coordinator ? formData.getAll('officer_ids') : [];
         values.require_officer_approval = form.elements.require_officer_approval.value === 'true';
         if (person.superAdmin) {
+          values.departments = formData.getAll('department_scopes').map(scope => {
+            const [branch_id, department_id] = JSON.parse(scope);
+            return { branch_id, department_id };
+          });
+          if (values.action === 'create' && values.branch_ids.some(id => !values.departments.some(scope => scope.branch_id === id))) {
+            throw new Error('Assign at least one department for each branch.');
+          }
           const eligible = ['supervisor','hrd'].includes(values.role);
           values.can_override_approval = eligible && form.elements.can_override_approval.checked;
           values.can_manage_scpa_users = eligible && form.elements.can_manage_scpa_users.checked;
@@ -2710,7 +2792,7 @@ app.addEventListener('submit', async event => {
         : await submit({ id: pendingId, form: values, version: edit?.version });
       draft = null;
       requestDirty = false;
-      const recipient = { officer: 'the Officer/Agent', hrd: 'HRD', supervisor: 'the supervisor' }[row.status];
+      const recipient = { officer: 'the Recruitment Officer', hrd: 'the HRD Approver', supervisor: 'the Recruitment Supervisor' }[row.status];
       const message = row.hrd_submission_auto_approved ? `Request approved as ${row.number}.`
         : editingPending ? 'Request updated.' : `Request ${edit ? 'resubmitted' : 'submitted'} to ${recipient}.`;
       await openRecord(row.id, screenOrigin, message);

@@ -12,8 +12,11 @@ type Delivery = {
 const columns = [
   'Event ID', 'Time (PHT)', 'PRF number', 'Request ID', 'Action', 'Stage', 'Previous status',
   'Status after action', 'Actor', 'Requester', 'Branch / office', 'Position', 'Headcount',
-  'Assigned area / store', 'Date needed', 'Requisition type', 'Work assignment',
+  'Assigned area / store', 'Date needed', 'Requisition type', 'Work assignment', 'Workflow stage',
 ];
+const workflowStages: Record<string, string> = {
+  requester: 'Requester', officer: 'Recruitment Officer', supervisor: 'Recruitment Supervisor', hrd: 'HRD Approver',
+};
 const clock = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
@@ -89,16 +92,17 @@ async function syncSheet(items: Delivery[]) {
     });
   }
   const data: { range: string; values: (string | number)[][] }[] = [
-    { range: `${range}!A1:Q1`, values: [columns] },
+    { range: `${range}!A1:R1`, values: [columns] },
   ];
   for (const { event_id, snapshot: s, event: e } of items) {
     const parts = Object.fromEntries(clock.formatToParts(new Date(e.occurred_at)).map(({ type, value }) => [type, value]));
     const timestamp = `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
     data.push({
-      range: `${range}!A${event_id + 1}:Q${event_id + 1}`,
+      range: `${range}!A${event_id + 1}:R${event_id + 1}`,
       values: [[event_id, timestamp, s.number ?? '', e.request_id, e.action, e.stage, e.previous_status ?? '',
         e.status, e.actor_name, s.requester, s.branch, s.position, Number(s.headcount), s.area,
-        s.needed_to && s.needed_to !== s.needed ? `${s.needed} to ${s.needed_to}` : s.needed, s.requisition, s.assignment]],
+        s.needed_to && s.needed_to !== s.needed ? `${s.needed} to ${s.needed_to}` : s.needed,
+        s.requisition, s.assignment, workflowStages[e.stage] ?? e.stage]],
     });
   }
   await fetchJSON(`${spreadsheet}/values:batchUpdate`, 'Write transaction rows', {

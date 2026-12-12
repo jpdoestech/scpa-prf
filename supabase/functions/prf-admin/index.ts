@@ -8,7 +8,8 @@ const headers = {
 };
 const reply = (body: object, status = 200) => Response.json(body, { headers, status });
 const text = (value: unknown) => typeof value === 'string' ? value.trim() : '';
-const roles = ['employee', 'coordinator', 'agency_supervisor', 'supervisor', 'hrd', 'other'];
+const agencyRequesterRoles = ['coordinator', 'agency_team_leader', 'agency_supervisor'];
+const roles = ['employee', ...agencyRequesterRoles, 'supervisor', 'hrd', 'other'];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const prfDate = (value: unknown) => typeof value === 'string' && /^(?:20\d{2}|2100)-\d{2}-\d{2}$/.test(value)
   && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
@@ -41,8 +42,13 @@ Deno.serve(async (req: Request) => {
   }
 
   if (req.method === 'GET') {
-    const { data: branches, error: branchError } = await db.from('branches').select('id,name,active').order('name');
-    if (branchError) return reply({ error: 'Could not load branches.' }, 500);
+    const [branchResult, departmentResult] = await Promise.all([
+      db.from('branches').select('id,name,active').order('name'),
+      db.from('prf_departments').select('id,name,active').order('name'),
+    ]);
+    const { data: branches } = branchResult;
+    const { data: departments } = departmentResult;
+    if (!branches || !departments) return reply({ error: 'Could not load branches and departments.' }, 500);
     const branchNames = new Map(branches.map(branch => [branch.id, branch.name]));
     const accounts = [];
     for (let page: number | null = 1; page; ) {
@@ -55,11 +61,12 @@ Deno.serve(async (req: Request) => {
         page = data.nextPage;
         continue;
       }
-      const [profilesResult, membershipsResult, delegatesResult] = await Promise.all([
+      const [profilesResult, membershipsResult, delegatesResult, scopesResult] = await Promise.all([
         db.from('staff')
-          .select('id,name,account_role,agency_supervisor,officer_code,active,branch_id,supervisor_override,hrd_override,supervisor_overrides,hrd_overrides,can_override_approval,can_manage_scpa_users,require_officer_approval').in('id', ids),
+          .select('id,name,account_role,agency_supervisor,agency_team_leader,officer_code,active,branch_id,supervisor_override,hrd_override,supervisor_overrides,hrd_overrides,can_override_approval,can_manage_scpa_users,require_officer_approval').in('id', ids),
         db.from('staff_branch_memberships').select('staff_id,branch_id').in('staff_id', ids).order('branch_id'),
         db.from('prf_coordinator_officers').select('coordinator_id,officer_id').in('coordinator_id', ids),
+        db.from('prf_staff_departments').select('staff_id,branch_id,department_id').in('staff_id', ids),
       ]);
       const { data: profiles, error: profileError } = profilesResult;
       const { data: memberships, error: membershipError } = membershipsResult;
@@ -67,6 +74,13 @@ Deno.serve(async (req: Request) => {
       if (profileError) return reply({ error: 'Could not load PRF staff profiles.' }, 500);
       if (membershipError) return reply({ error: 'Could not load branch assignments.' }, 500);
       if (delegateError) return reply({ error: 'Could not load Officer/Agent assignments.' }, 500);
+      if (scopesResult.error) return reply({ error: 'Could not load department assignments.' }, 500);
+      const scopes = new Map<string, { branch_id: string; department_id: string }[]>();
+      for (const { staff_id, branch_id, department_id } of scopesResult.data) {
+        const assigned = scopes.get(staff_id) ?? [];
+        assigned.push({ branch_id, department_id });
+        scopes.set(staff_id, assigned);
+      }
       const assignedOfficers = new Map<string, string[]>();
       for (const { coordinator_id, officer_id } of delegates) {
         const officers = assignedOfficers.get(coordinator_id) ?? [];
@@ -84,13 +98,15 @@ Deno.serve(async (req: Request) => {
         const profile = byId.get(account.id);
         accounts.push({
           id: account.id, email: account.email ?? '', name: profile?.name ?? '',
-          role: profile?.agency_supervisor ? 'agency_supervisor' : profile?.account_role ?? '', officer_code: profile?.officer_code ?? '', active: profile?.active ?? null,
+          role: profile?.agency_team_leader ? 'agency_team_leader' : profile?.agency_supervisor ? 'agency_supervisor' : profile?.account_role ?? '',
+          officer_code: profile?.officer_code ?? '', active: profile?.active ?? null,
           can_override_approval: profile?.can_override_approval ?? false,
           can_manage_scpa_users: profile?.can_manage_scpa_users ?? false,
           require_officer_approval: profile?.require_officer_approval ?? true,
           officer_ids: assignedOfficers.get(account.id) ?? [],
           branch_id: profile?.branch_id ?? '',
           branch_ids: assigned.get(account.id) ?? [],
+          departments: scopes.get(account.id) ?? [],
           branch: (assigned.get(account.id) ?? []).map(id => branchNames.get(id)).filter(Boolean).join(', '),
           supervisor_id: profile?.supervisor_override ?? '', hrd_id: profile?.hrd_override ?? '',
           supervisor_ids: profile?.supervisor_overrides.length ? profile.supervisor_overrides : profile?.supervisor_override ? [profile.supervisor_override] : [],
@@ -100,7 +116,7 @@ Deno.serve(async (req: Request) => {
       }
       page = data.nextPage;
     }
-    return reply({ accounts, branches, approvers: accounts.filter(account => account.active && ['supervisor', 'hrd'].includes(account.role))
+    return reply({ accounts, branches, departments, approvers: accounts.filter(account => account.active && ['supervisor', 'hrd'].includes(account.role))
       .map(({ id, name, role }) => ({ id, name, account_role: role })) });
   }
 
@@ -110,11 +126,12 @@ Deno.serve(async (req: Request) => {
   }
 
   const action = values.action ?? 'create';
-  if (!superAdmin && action === 'create' && ['coordinator', 'agency_supervisor'].includes(values.role)) {
+  if (!superAdmin && action === 'create' && agencyRequesterRoles.includes(values.role)) {
     return reply({ error: 'Only Super Admin can create agency requester accounts.' }, 403);
   }
-  if (!superAdmin && (!['create','save'].includes(action) || !['employee','coordinator','agency_supervisor'].includes(values.role)
-    || !Array.isArray(values.branch_ids) || values.can_manage_scpa_users !== undefined || values.can_override_approval === true)) {
+  if (!superAdmin && (!['create','save'].includes(action) || !['employee', ...agencyRequesterRoles].includes(values.role)
+    || !Array.isArray(values.branch_ids) || values.departments !== undefined
+    || values.can_manage_scpa_users !== undefined || values.can_override_approval === true)) {
     return reply({ error: 'This account or action is outside your management scope.' }, 403);
   }
   if (action === 'list-prf-records' || action === 'delete-prf-records') {
@@ -237,7 +254,7 @@ Deno.serve(async (req: Request) => {
   const branchId = branchIds ? (branchIds.includes(requestedBranch) ? requestedBranch : branchIds[0]) : requestedBranch;
   const previousBranch = text(values.branch);
   const role = text(values.role);
-  const agencyRequester = ['coordinator', 'agency_supervisor'].includes(role);
+  const agencyRequester = agencyRequesterRoles.includes(role);
   const active = action === 'create' || values.active === 'true';
   const supervisor_id = text(values.supervisor_id) || null;
   const hrd_id = text(values.hrd_id) || null;
@@ -291,6 +308,7 @@ Deno.serve(async (req: Request) => {
     }
   }
   const profile = { name, branch_id: branch.id, ...(branchIds ? { branch_ids: branchIds } : {}), role, active, supervisor_id, hrd_id,
+    ...(values.departments === undefined ? {} : { departments: values.departments }),
     ...(role === 'employee' ? { officer_code: text(values.officer_code) } : {}),
     ...(agencyRequester ? { officer_ids: values.officer_ids, require_officer_approval: values.require_officer_approval } : {}),
     ...(usesRosters ? { supervisor_ids: values.supervisor_ids, hrd_ids: values.hrd_ids } : {}),

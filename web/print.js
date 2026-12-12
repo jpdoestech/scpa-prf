@@ -284,7 +284,7 @@ async function originalForm(row, watermark, showLogo) {
     svg.setAttribute('viewBox', '30 0 ' + formWidth + ' ' + top);
     sections.push({ svg, height: top });
   }
-  return { sections, otherDetails: f.qualifications ? [['Qualifications', f.qualifications]] : [] };
+  return { sections, otherDetails: [['Department', f.department_name], ['Qualifications', f.qualifications]].filter(([, value]) => value) };
 }
 
 function wrappedForm(row, watermark, showLogo) {
@@ -299,13 +299,14 @@ function wrappedForm(row, watermark, showLogo) {
       text('Human Resources and Development', showLogo ? 81 : 2, 26, 11, 'normal', '#555');
       rule(2, 32, formWidth - 4);
       text('INSTRUCTIONS', 2, 44, 9, 'bold');
-      text('Complete this form and submit it for Supervisor and HRD review.', 77, 44, 10);
+      text('Complete this form and submit it for approval.', 77, 44, 10);
       return fields(55, ['PRF number', prfNumber(row)], ['Branch / office', row.branch_name]);
     }),
     section('Personnel needed', ({ fields }) => {
       let y = fields(12, ['Requester', row.requester_name], ['Date requested', approvalTime(row.submitted_at, true)]);
       y = fields(y, ['Requested personnel position title', f.position], ['Date needed', neededDateRange(f)]);
-      return fields(y, ['Assigned area / store', f.area], ['No. of personnel requested', f.headcount]);
+      y = fields(y, ['Assigned area / store', f.area], ['No. of personnel requested', f.headcount]);
+      return f.department_name ? fields(y, ['Department', f.department_name]) : y;
     }),
     section('Service time frame and work assignment', ({ add, text, bullet, choices, field }) => {
       const left = leftColumn;
@@ -341,9 +342,9 @@ function wrappedForm(row, watermark, showLogo) {
     add('rect', { x: 0, y: 0, width: formWidth, height: 18, fill: '#656565' });
     text('APPROVAL', 7, 13, 11, 'bold', '#fff');
     text('Approvers confirm that the request accurately represents the position.', 2, 30);
-    let y = fields(43, ['Supervisor', row.supervisor_at ? row.supervisor_name : ''], ['Date', approvalTime(row.supervisor_at)]);
+    let y = fields(43, ['Recruitment Supervisor', row.supervisor_at ? row.supervisor_name : ''], ['Date', approvalTime(row.supervisor_at)]);
     const hrdApproval = row.hrd_submission_auto_approved ? 'Automatic approval' : row.hrd_at ? row.hrd_name : '';
-    y = fields(y, ['Authorized HRD officer', hrdApproval], ['Date', approvalTime(row.hrd_at)]);
+    y = fields(y, ['HRD Approver', hrdApproval], ['Date', approvalTime(row.hrd_at)]);
     return y;
   }));
   return { sections, otherDetails: f.qualifications ? [['Qualifications', f.qualifications]] : [] };

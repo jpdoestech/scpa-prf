@@ -158,6 +158,11 @@ Request work is performed through Use another account. While using an account,
 show the eye for Read mode or the pencil for Edit mode before Profile and Sign
 out. Keep the full name, role, mode, and Exit account view in the profile menu.
 
+System Admin assigns departments per branch in the account editor. In the PRF
+form, show departments after the branch and clear approval selections that are
+outside the selected scope. Use Recruitment Officer, Recruitment Supervisor,
+and HRD Approver for approval stages. Open PRFs keep their assigned route.
+
 Inspect existing components and reuse them before adding dependencies. Document
 durable user preferences here or in AGENTS.md when they change. Keep local setup
 cross-platform with the standard npm commands and .env.example.

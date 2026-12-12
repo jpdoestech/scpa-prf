@@ -1,7 +1,7 @@
 export const statuses = {
-  officer: 'Officer/Agent review',
-  supervisor: 'Supervisor review',
-  hrd: 'HRD review',
+  officer: 'Recruitment Officer review',
+  supervisor: 'Recruitment Supervisor review',
+  hrd: 'HRD Approver review',
   returned: 'Returned',
   approved: 'Approved',
   disapproved: 'Disapproved',
@@ -51,11 +51,11 @@ export function approvalTime(value, spaceBeforePeriod = false) {
 export const prfNumber = row => row.number ?? 'Not yet issued';
 const hasApprover = (r, stage, id) => r[`${stage}_ids`]?.includes(id) ?? (r[`${stage}_id`] === id);
 export const canDecide = (r, id) =>
-  ['officer', 'supervisor', 'hrd'].includes(r.status) && hasApprover(r, r.status, id);
+  r.requester_id !== id && ['officer', 'supervisor', 'hrd'].includes(r.status) && hasApprover(r, r.status, id);
 export const skippedApproval = (r, id) => {
   if (r.requester_id === id) return '';
-  if (hasApprover(r, 'supervisor', id) && ['supervisor', 'hrd'].includes(r.status)) return 'HRD';
-  if (hasApprover(r, 'hrd', id) && r.status === 'supervisor') return 'Supervisor';
+  if (hasApprover(r, 'supervisor', id) && ['supervisor', 'hrd'].includes(r.status)) return 'HRD Approver';
+  if (hasApprover(r, 'hrd', id) && r.status === 'supervisor') return 'Recruitment Supervisor';
   return '';
 };
 export const canEditRequest = (r, requesterId) => r.requester_id === requesterId &&
@@ -63,8 +63,8 @@ export const canEditRequest = (r, requesterId) => r.requester_id === requesterId
     && !r.supervisor_at && !r.hrd_at));
 
 export const nextActor = r => ({
-  officer: r.officer_name,
-  supervisor: r.supervisor_ids?.length > 1 ? `one of ${r.supervisor_ids.length} assigned supervisors` : r.supervisor_name,
+  officer: r.department_id ? (r.officer_ids?.length > 1 ? `one of ${r.officer_ids.length} Recruitment Officers` : 'the assigned Recruitment Officer') : r.officer_name,
+  supervisor: r.supervisor_ids?.length > 1 ? `one of ${r.supervisor_ids.length} Recruitment Supervisors` : r.supervisor_name,
   hrd: r.hrd_ids?.length > 1 ? `one of ${r.hrd_ids.length} assigned HRD approvers` : r.hrd_name,
   returned: r.requester_name,
 })[r.status] ?? '';
@@ -72,20 +72,20 @@ export const eventTitle = e => {
   if (e.action === 'submitted') return 'Request submitted';
   if (e.action === 'edited') return 'Request edited';
   if (e.action === 'resubmitted') return 'Request resubmitted';
-  if (e.action === 'supervisor_review_skipped') return 'Routed directly to HRD';
+  if (e.action === 'supervisor_review_skipped') return 'Routed directly to HRD Approver';
   if (e.action === 'auto_approved') {
     if (e.stage === 'hrd') return 'Automatically approved on HRD submission';
-    if (e.stage === 'officer') return 'Officer/Agent step auto-approved';
+    if (e.stage === 'officer') return 'Recruitment Officer step auto-approved';
   }
   if (e.action === 'approval_override') return e.stage === 'hrd'
-    ? 'HRD approved with override (Supervisor step skipped)'
-    : 'Supervisor approved with override (HRD step skipped)';
-  const stage = { officer: 'Officer/Agent', supervisor: 'Supervisor', hrd: 'HRD' }[e.stage];
+    ? 'HRD Approver approved with override (Recruitment Supervisor step skipped)'
+    : 'Recruitment Supervisor approved with override (HRD Approver step skipped)';
+  const stage = { officer: 'Recruitment Officer', supervisor: 'Recruitment Supervisor', hrd: 'HRD Approver' }[e.stage];
   return `${stage} ${e.action === 'returned' ? 'returned for correction' : e.action}`;
 };
 
 const correctionFields = {
-  requester_name: 'Requested by', branch_name: 'Branch / office', position: 'Position title',
+  requester_name: 'Requested by', branch_name: 'Branch / office', department_name: 'Department', position: 'Position title',
   area: 'Assigned area / store', needed: 'Date needed from', needed_to: 'Date needed to', headcount: 'Headcount',
   service: 'Service time frame', service_other: 'Service time frame details', assignment: 'Work assignment',
   assignment_description: 'Brief description', assignment_remarks: 'Detailed work assignment',
