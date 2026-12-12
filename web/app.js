@@ -137,11 +137,12 @@ const adminDisplayName = () => {
 };
 
 let agencyUnreadCount = 0;
+const navigationCount = count => count > 99 ? '99+' : count;
 function renderApprovalCount() {
   const agencyBadge = document.getElementById('pending-agency-count');
   if (agencyBadge) {
     agencyBadge.hidden = !agencyUnreadCount;
-    agencyBadge.textContent = agencyUnreadCount;
+    agencyBadge.textContent = navigationCount(agencyUnreadCount);
   }
   const agencyOption = document.querySelector('#filter option[value="tagged"]');
   if (agencyOption) agencyOption.textContent = `Agency requests${agencyUnreadCount ? ` (${agencyUnreadCount} new)` : ''}`;
@@ -157,7 +158,7 @@ function renderApprovalCount() {
   const description = agencyUnreadCount ? `${message}. ${agencyUnreadCount} new agency requests.` : message;
   if (summary.textContent === description) return;
   badge.hidden = !approvalCount;
-  badge.textContent = approvalCount || '';
+  badge.textContent = approvalCount ? navigationCount(approvalCount) : '';
   summary.textContent = description;
 }
 
