@@ -34,6 +34,7 @@ h1[tabindex="-1"]:focus{outline:none}
 .nav{grid-column:1/-1;display:flex;gap:.25rem;min-width:0}
 .nav button{position:relative;flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:.35rem;color:var(--muted);border:0;border-radius:8px;background:transparent;padding:.45rem .4rem;min-width:0;min-height:44px;text-align:center;font-size:.78rem;line-height:1.2}
 .nav-icon{display:grid;place-items:center;flex:none;width:26px;height:26px;border-radius:var(--control-radius)}
+.nav-mobile-label{display:none}
 .nav .icon{width:18px;height:18px}
 .nav button:hover{background:#f2f6f3;color:var(--deep)}
 .nav button[aria-current=page]{background:var(--accent-soft);color:var(--deep);font-weight:800}
@@ -153,7 +154,6 @@ select{max-width:100%;appearance:none;padding-right:2rem;background-image:url("d
 .record-number{font-weight:750;font-size:.8rem;color:#406856;font-variant-numeric:tabular-nums}
 .data-table strong,.data-table small{display:block}
 .data-table small{color:var(--muted);font-size:.8rem}
-.request-row-icon{display:none}
 .request-submitted,.due,.user-branch{color:var(--muted)}
 .request-submitted,.due{font-variant-numeric:tabular-nums}
 .due-label{margin-inline-end:.3rem;color:var(--deep);font-weight:700}
@@ -181,15 +181,11 @@ select{max-width:100%;appearance:none;padding-right:2rem;background-image:url("d
 @media(max-width:899px){
   .request-heading{gap:.4rem}
   .request-heading .actions .button{padding-inline:.55rem}
-  .request-table .request-row{grid-template-columns:minmax(0,1fr) 3rem auto;grid-template-areas:"number status status" "identity identity identity" "needed needed action";column-gap:.55rem}
-  .request-table-with-submitted .request-row{grid-template-areas:"number status status" "identity identity identity" "requested requested action" "needed needed action"}
-  .request-table .record-number{grid-area:number}
-  .request-identity{grid-area:identity}
-  .request-row-title{display:flex;align-items:center;gap:.52rem}
-  .request-row-title>div{min-width:0}
-  .request-row-icon{display:grid;place-items:center;flex:none;width:31px;height:31px;border-radius:var(--control-radius);background:var(--accent-soft);color:var(--green)}
-  .request-row-icon .icon{width:17px;height:17px}
-  .request-status{grid-area:status;justify-self:end}
+  .request-table .request-row{grid-template-columns:minmax(0,1fr) 2rem auto;grid-template-areas:"number status status" "identity identity identity" "requested requested action" "needed needed action";column-gap:.55rem}
+  .request-table .record-number{grid-area:number;color:var(--deep);font-weight:800}
+  .request-table .record-number-pending{color:var(--muted);font-weight:650}
+  .request-identity{grid-area:identity;margin-block:.15rem}
+  .request-status{grid-area:status;justify-self:end;max-width:min(100%,9.5rem)}
   .request-submitted{grid-area:requested}
   .request-table .due{grid-area:needed}
   .request-table .data-action{grid-area:action}
@@ -672,8 +668,10 @@ textarea{resize:vertical}
   .nav button[aria-current=page]{background:var(--accent-soft)}
   .nav button[aria-current=page] .nav-icon{color:var(--green)}
   .nav .icon{width:21px;height:21px}
-  .approver-nav .nav-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-  .approver-nav .nav-icon .icon{width:24px;height:24px}
+  .approver-nav .nav-label{display:none}
+  .approver-nav button[aria-current=page]{flex-grow:1.45}
+  .approver-nav .nav-mobile-label{display:block;font-size:.68rem;line-height:1.15}
+  .approver-nav .nav-icon .icon{width:23px;height:23px}
   .nav .pending-count{position:absolute;top:.12rem;inset-inline-end:.1rem;min-width:1.05rem;padding:.08rem .22rem;font-size:.64rem}
   .nav .pending-count:not([hidden]) + .agency-unread-count{inset-inline:.1rem auto}
   .button.profile-button{width:44px;padding:0}
@@ -755,11 +753,9 @@ textarea{resize:vertical}
 .register-inbox .request-toolbar{padding:.12rem 0 .7rem;border:0}
 .register-inbox .pagination{background:transparent;border-radius:0;padding-inline:0}
 .inbox-table .inbox-branch{color:var(--muted)}
-.inbox-table .inbox-record-number{color:var(--deep);font-variant-numeric:tabular-nums}
 .inbox-table .row-button{background:var(--accent-soft)}
 .inbox-table .row-button:hover{background:var(--accent-hover)}
 @media(min-width:900px){
-  .inbox-table th:first-child{width:auto;white-space:normal}
   .inbox-table th{background:transparent;color:var(--muted)}
   [data-density=compact] .inbox-table :is(td,th){padding:.42rem .55rem}
 }
@@ -772,10 +768,8 @@ textarea{resize:vertical}
 }
 @media(max-width:899px){
   .inbox-table tbody{background:var(--white);border-radius:var(--panel-radius)}
-  .inbox-table .request-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"identity identity" "branch branch" "requested requested" "needed needed" "status action"}
+  .inbox-table .request-row{grid-template-areas:"number status status" "identity identity identity" "branch branch branch" "requested requested action" "needed needed action"}
   .inbox-table .inbox-branch{grid-area:branch;font-size:.82rem}
-  .inbox-table .request-status{justify-self:start}
-  .inbox-table :is(.request-status,.data-action){margin-top:.18rem}
 }
 @media(max-width:819px){
   .stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;border:0;background:transparent}
@@ -797,12 +791,9 @@ textarea{resize:vertical}
   .register .page-navigation{gap:.3rem}
   .register .page-size select{width:4.2rem}
   .request-table tbody{background:var(--white);border-radius:var(--panel-radius)}
-  .request-table:not(.inbox-table) .request-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"identity identity" "number status" "requested action" "needed action"}
-  .request-table .record-number{font-weight:650;color:var(--muted)}
-  .inbox-table .request-row{grid-template-areas:"identity identity" "requested action" "needed action" "status action"}
+  .inbox-table .request-row{grid-template-areas:"number status status" "identity identity identity" "requested requested action" "needed needed action"}
   .inbox-table .inbox-branch{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-  .inbox-mobile-branch{display:inline}
-  .inbox-table .data-action{align-self:end}
+  .inbox-mobile-branch{display:block}
   .frame:has(.request-editor) .nav{display:none}
   .frame:has(.request-detail-toolbar,.option-heading,.account-editor,.request-editor) .page{padding-bottom:calc(4.25rem + env(safe-area-inset-bottom))}
   .request-editor-heading{display:block;text-align:center}

@@ -26,6 +26,7 @@ const paths = {
   next: '<path d="m10 6 6 6-6 6"/>',
   open: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
   sliders: '<path d="M4 6h4m4 0h8M4 12h10m4 0h2M4 18h3m4 0h9"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
+  filter: '<path d="M4 5h16l-6 7v5l-4 2v-7z"/>',
   person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/>',
   eye: '<path d="M2 12s3.7-6 10-6 10 6 10 6-3.7 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>',
   edit: '<path d="m4 16-1 5 5-1L20 8l-4-4L4 16Zm9-9 4 4"/>',
@@ -264,14 +265,15 @@ function renderFrame(content) {
   const section = ['detail', 'new'].includes(screen) ? screenOrigin : screen === 'options' ? optionOrigin?.mode
     : screen === 'drafts' ? 'requests' : screen === 'workforce-request' ? 'workforce' : screen === 'agency-users' ? 'admin' : screen;
   const approverNavigation = person.approver && !person.agency;
-  const nav = (name, label, glyph) => `<button data-action="${name}" title="${label}" ${section === name ? 'aria-current="page"' : ''}
+  const nav = (name, label, glyph, mobileLabel = label) => `<button data-action="${name}" aria-label="${label}" title="${label}" ${section === name ? 'aria-current="page"' : ''}
     ${name === 'inbox' && approverNavigation ? 'aria-describedby="pending-approval-summary"' : ''}><span class="nav-icon">${icon(glyph)}</span><span class="nav-label">${label}</span>
+    ${approverNavigation && section === name ? `<span class="nav-mobile-label">${mobileLabel}</span>` : ''}
     ${name === 'inbox' && approverNavigation ? '<span id="pending-approval-count" class="pending-count" aria-hidden="true" hidden></span>' : ''}
     ${name === 'inbox' && person.role === 'employee' ? '<span id="pending-agency-count" class="pending-count agency-unread-count" aria-hidden="true" hidden></span>' : ''}
   </button>`;
   app.innerHTML = `<div class="frame"><aside class="sidebar">${appTitle}
-    <nav class="nav${approverNavigation ? ' approver-nav' : ''}" aria-label="Main navigation">${showMyRequests() ? nav('requests', 'My requests', 'list') : ''}
-      ${approverNavigation || person.agency ? nav('inbox', person.agency ? 'Requests' : 'Approval inbox', 'inbox') : ''}
+    <nav class="nav${approverNavigation ? ' approver-nav' : ''}" aria-label="Main navigation">${showMyRequests() ? nav('requests', 'My requests', 'list', 'Requests') : ''}
+      ${approverNavigation || person.agency ? nav('inbox', person.agency ? 'Requests' : 'Approval inbox', 'inbox', 'Inbox') : ''}
       ${approverNavigation ? nav('transactions', 'Transactions', 'clock') : ''}
       ${person.superAdmin || person.canManageOptions || canManageAgencyUsers() ? nav('admin', 'Users', 'users') : ''}
       ${canAccessEmployees() ? nav('workforce', 'Employees', 'person') : ''}</nav>
@@ -439,7 +441,7 @@ function listView() {
     <section class="panel register ${mine ? '' : 'register-inbox'}" aria-label="${requestListTitle()}">
       <header class="panel-header request-toolbar${queue ? ' request-toolbar-search-only' : ''}">
       <label class="search">${icon('search')}<input id="search" type="search" maxlength="80" aria-label="Search requests" placeholder="Search requests" value="${escape(search)}"></label>
-      ${queue ? '' : `${button('request-filters', 'Filters', 'secondary filter-toggle', 'sliders', 'aria-controls="request-filters" aria-expanded="false"')}
+      ${queue ? '' : `${button('request-filters', 'Filters', 'secondary filter-toggle', 'filter', 'aria-controls="request-filters" aria-expanded="false"')}
       <div id="request-filters" class="request-filters">
       ${!mine ? `${transactions ? `<select id="filter" aria-label="Transaction view">
         <option value="">All transactions</option><option value="assigned" ${filter === 'assigned' ? 'selected' : ''}>Assigned to me</option>
@@ -475,18 +477,18 @@ function renderList() {
   }
   const inbox = screen !== 'requests';
   const action = (!person.agency && screen === 'inbox') || filter === 'override' ? 'Review' : 'Open';
-  target.innerHTML = `<table class="data-table request-table request-table-with-submitted${inbox ? ' inbox-table' : ''}" role="table" aria-label="${requestListTitle()}">
-    <thead role="rowgroup"><tr role="row">${inbox ? '' : '<th scope="col" role="columnheader">PRF number</th>'}
+  target.innerHTML = `<table class="data-table request-table${inbox ? ' inbox-table' : ''}" role="table" aria-label="${requestListTitle()}">
+    <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">PRF number</th>
       <th scope="col" role="columnheader">Position / ${inbox ? 'requester' : 'assigned area'}</th>
       ${inbox ? '<th scope="col" role="columnheader">Branch</th>' : ''}
       <th scope="col" role="columnheader">Date requested</th>
       <th scope="col" role="columnheader">Date needed</th><th scope="col" role="columnheader">Status</th>
       <th scope="col" role="columnheader" class="data-action">Action</th></tr></thead>
     <tbody role="rowgroup">${result.rows.map(r => `<tr class="request-row" role="row">
-      ${inbox ? '' : `<td class="record-number" role="cell">${escape(prfNumber(r))}</td>`}
-      <td class="request-identity" role="cell"><div class="request-row-title"><span class="request-row-icon" aria-hidden="true">${icon('list')}</span>
-        <div><strong>${escape(r.form.position)}</strong><small>${escape(inbox ? r.requester_name : [r.form.area, r.department_name].filter(Boolean).join(' · '))}${inbox && r.branch_name ? `<span class="inbox-mobile-branch" aria-hidden="true"> · ${escape([r.branch_name, r.department_name].filter(Boolean).join(' · '))}</span>` : ''}</small>
-        ${inbox && r.number ? `<small class="inbox-record-number">${escape(r.number)}</small>` : ''}</div></div></td>
+      <td class="record-number${r.number ? '' : ' record-number-pending'}" role="cell">${escape(prfNumber(r))}</td>
+      <td class="request-identity" role="cell"><strong>${escape(r.form.position)}</strong>
+        <small>${escape(inbox ? r.requester_name : [r.form.area, r.department_name].filter(Boolean).join(' · '))}
+          ${inbox && r.branch_name ? `<span class="inbox-mobile-branch" aria-hidden="true">${escape([r.branch_name, r.department_name].filter(Boolean).join(' · '))}</span>` : ''}</small></td>
       ${inbox ? `<td class="inbox-branch" role="cell">${escape(r.branch_name || '—')}${r.department_name ? `<br><small>${escape(r.department_name)}</small>` : ''}</td>` : ''}
       <td class="request-submitted" role="cell"><span class="due-label" aria-hidden="true">Requested</span> ${escape(approvalTime(r.submitted_at, true))}</td>
       <td class="due" role="cell"><span class="due-label" aria-hidden="true">Needed</span> ${escape(neededDateRange(r.form))}</td>
