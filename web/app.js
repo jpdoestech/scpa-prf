@@ -7,6 +7,7 @@ import {
 } from './data.js';
 import { statuses, services, assignments, assignmentRemarkEntries, requisitions, canDecide, canEditRequest, skippedApproval, nextActor, eventTitle, correctionHistory, neededDateRange, dateTime, approvalTime, prfNumber } from './model.js';
 import { enhanceSelects, focusSelect } from './search-select.js';
+import { appToolsButton, appToolsNotice, startAppTools } from './pwa.js';
 
 const app = document.querySelector('#app');
 const paths = {
@@ -48,7 +49,7 @@ const icon = key => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="c
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
 ));
-const appTitle = `<div class="brand"><strong>Online Personnel Requisition Portal</strong></div>`;
+const appTitle = `<div class="brand"><img src="/assets/strellas-wordmark.png" width="600" height="133" alt="Strellas Labor Service Cooperative"></div>`;
 const button = (name, label, style, glyph, attrs = '') =>
   `<button class="button ${style}" type="button" data-action="${name}" ${attrs}>${icon(glyph)}${label}</button>`;
 const backButton = (action, label) => button(action, `<span class="back-label">${label}</span>`, 'secondary back', 'back');
@@ -59,6 +60,7 @@ const initials = name => name.trim().split(/\s+/).slice(0, 2).map(part => part[0
 
 let person;
 let accountUser;
+let authenticatedUserId;
 let accountViewTimer;
 const inReadMode = () => currentAccountView()?.mode === 'read';
 const viewedRoleName = role => ({ agency_admin: 'Agency Admin', agency_staff: 'Agency Staff' }[role] ?? roleLabels[role] ?? role);
@@ -228,11 +230,13 @@ function popupNotice(message = '', error = false, host = printPreview.hidden ? d
 function markBusy(value) {
   busy = value;
   for (const node of app.querySelectorAll('[data-mutation]')) node.disabled = value;
+  appTools.refresh();
 }
 
 function renderLogin(message = '', inactive = false) {
   app.setAttribute('aria-busy', 'false');
-  app.innerHTML = `<div class="login"><div class="login-shell"><div class="login-masthead">${appTitle}</div><article aria-labelledby="sign-in-heading">
+  app.innerHTML = `<div class="login"><div class="login-shell"><div class="login-masthead">${appTitle}${appToolsButton}</div><article aria-labelledby="sign-in-heading">
+    ${appToolsNotice}
     <h1 id="sign-in-heading">${inactive ? 'Staff access required' : 'Sign in'}</h1>
     ${inactive ? '<p class="muted">Ask your PRF administrator to activate your staff profile.</p>' : ''}
     <p id="login-error" class="login-feedback" role="alert" tabindex="-1" hidden></p>
@@ -284,7 +288,8 @@ function renderFrame(content) {
       ${config.demo ? `<select id="demo-role" aria-label="Demo role">
         ${Object.entries(roleLabels).filter(([key]) => key !== 'other')
           .map(([key, label]) => `<option value="${key}" ${key === currentDemoRole() ? 'selected' : ''}>${label}</option>`).join('')}
-      </select>${button('settings', '', 'secondary demo-settings', 'sliders', 'aria-label="Settings" title="Settings" aria-haspopup="dialog"')}` : `<details class="account-menu">
+      </select>${button('settings', '', 'secondary demo-settings', 'sliders', 'aria-label="Settings" title="Settings" aria-haspopup="dialog"')}
+        <button class="button secondary demo-settings" type="button" data-pwa-action="settings" aria-label="App settings" title="App settings" aria-haspopup="dialog">${icon('download')}</button>` : `<details class="account-menu">
         <summary class="button secondary profile-button" aria-label="Account menu">
         <span class="avatar account-avatar" data-own-avatar aria-hidden="true">${avatarImage()}</span>
         <span class="account-name" data-own-name>${escape(person.name)}</span>${icon('next')}</summary>
@@ -294,12 +299,14 @@ function renderFrame(content) {
             : button('profile', 'My account', 'secondary', 'person', screen === 'profile' ? 'aria-current="page"' : '')}
           ${person.superAdmin ? button('account-view-start', 'Use another account', 'secondary', 'users', 'aria-haspopup="dialog"') : ''}
           ${button('settings', 'Settings', 'secondary', 'sliders', 'aria-haspopup="dialog"')}
+          ${appToolsButton}
           ${viewed ? button('account-view-stop', 'Exit account view', 'secondary', 'back', 'aria-haspopup="dialog"') : ''}
         </div>
       </details>
         ${button('signout', '', 'secondary signout', 'exit', 'aria-label="Sign out" title="Sign out"')}`}
     </div></header>
   </aside><div class="page${inReadMode() ? ' account-view-read' : ''}" data-density="${compact ? 'compact' : 'comfortable'}">
+    ${appToolsNotice}
     ${content}
   </div></div>`;
   syncScrollControls();
@@ -1951,6 +1958,15 @@ async function restartAccountView() {
   resetApprovalCount();
   requestListReturn = profileReturn = optionOrigin = null;
   detail = edit = draft = null;
+  result = pendingId = null;
+  requestEditorOptions = {};
+  person = accountUser = authenticatedUserId = null;
+  if (!printPreview.hidden) {
+    printPreview.hidden = true;
+    printPreview.querySelector('#print-root').replaceChildren();
+    printReturn = null;
+    app.hidden = false;
+  }
   fromDrafts = requestDirty = adminDirty = agencyAccountOrigin = false;
   managedAccounts = [];
   adminDirectory = workforceData = workforceRequest = agencyAccountsDirectory = null;
@@ -2025,9 +2041,11 @@ async function start() {
   if (supabase) {
     const { data, error } = await supabase.auth.getSession();
     if (error || !data.session) {
+      authenticatedUserId = null;
       renderLogin(error?.message);
       return;
     }
+    authenticatedUserId = data.session.user.id;
   }
   try {
     const viewedAccount = currentAccountView()?.account;
@@ -2488,6 +2506,7 @@ app.addEventListener('click', async e => {
     resetApprovalCount();
     person = null;
     accountUser = null;
+    authenticatedUserId = null;
     profileReturn = null;
     optionOrigin = null;
     setProfilePhoto(null);
@@ -2502,6 +2521,8 @@ app.addEventListener('click', async e => {
     adminLauncher = '';
     detail = null;
     edit = null;
+    result = pendingId = null;
+    requestEditorOptions = {};
     renderLogin();
   } else if (action === 'export') {
     try {
@@ -2745,6 +2766,7 @@ app.addEventListener('submit', async event => {
       person.name = await saveOwnName(name, person.superAdmin || person.agency);
       if (person.superAdmin || person.agency) accountUser.user_metadata.prf_display_name = person.name;
       form.elements.display_name.value = person.name;
+      form.elements.display_name.defaultValue = person.name;
       adminDirectory = null;
       refreshProfileHeader();
       popupNotice('Display name saved.');
@@ -2873,4 +2895,65 @@ window.addEventListener('scroll', syncScrollControls, { passive: true });
 window.addEventListener('resize', syncScrollControls);
 window.addEventListener('focus', () => { void refreshApprovalCount(); });
 setInterval(refreshApprovalCount, 45_000);
+
+function hasUnsavedAppWork() {
+  if ((screen === 'new' && requestDirty)
+    || (adminDirty && app.querySelector('#admin-form, #employee-branches-form'))) return true;
+  const editors = document.querySelectorAll(
+    '#login-form, #decision-form, [id^="profile-"], #admin-form-reset, #add-directory-option, dialog[open] form',
+  );
+  return [...editors].some(form => [...(form.elements ?? [])].some(field => {
+    if (field.disabled || !field.name || field.type === 'hidden' || field.tagName === 'BUTTON') return false;
+    if (field.type === 'file') return field.files.length > 0;
+    if (field.type === 'checkbox' || field.type === 'radio') return field.checked !== field.defaultChecked;
+    if (field.tagName === 'SELECT') {
+      const options = [...field.options];
+      const defaults = options.filter(option => option.defaultSelected);
+      if (field.multiple) return options.some(option => option.selected !== option.defaultSelected);
+      return field.value !== (defaults.at(-1) ?? options[0])?.value;
+    }
+    return field.value !== field.defaultValue;
+  }));
+}
+
+async function revalidatePortalSession() {
+  const expected = person;
+  const userId = authenticatedUserId;
+  const view = currentAccountView();
+  const { data, error } = await supabase.auth.getUser();
+  if (person !== expected || view !== currentAccountView()) return;
+  if (error && ![401, 403].includes(error.status) && error.name !== 'AuthSessionMissingError') throw error;
+  const user = data.user;
+  if (user?.id !== userId || (view && Date.parse(view.expiresAt) <= Date.now())) {
+    clearTimeout(accountViewTimer);
+    setAccountView(null);
+    for (const dialog of document.querySelectorAll('dialog[open]:not(.pwa-offline-lock)')) dialog.close();
+    await restartAccountView();
+    return;
+  }
+  const profile = await context();
+  if (person !== expected || view !== currentAccountView()) return;
+  const admin = !view && user.email_confirmed_at && user.app_metadata.prf_super_admin === true;
+  const scopes = record => JSON.stringify([
+    [...(record?.branchIds ?? [])].sort(),
+    ...['id', 'role', 'branch', 'approver', 'agency', 'canCreateRequest', 'canManageOptions',
+      'canManageScpaUsers', 'canAccessEmployees', 'canOverrideApproval', 'canSkipSupervisorApproval'].map(key => record?.[key] ?? null),
+  ]);
+  const changed = Boolean(admin) !== Boolean(expected.superAdmin)
+    || (admin ? profile?.canAccessEmployees !== expected.canAccessEmployees : scopes(profile) !== scopes(expected));
+  if (changed) {
+    for (const dialog of document.querySelectorAll('dialog[open]:not(.pwa-offline-lock)')) dialog.close();
+    await restartAccountView();
+  }
+}
+
+const appTools = startAppTools({
+  root: app,
+  openDialog: (launcher, content) => optionDialog('App settings', content, launcher, { compact: true }),
+  dirty: hasUnsavedAppWork,
+  busy: () => busy || app.getAttribute('aria-busy') === 'true' || !printPreview.hidden
+    || Boolean(document.querySelector('dialog[open]:not(:has([data-pwa-settings]))')),
+  hasSession: () => Boolean(supabase && person && authenticatedUserId),
+  revalidateSession: revalidatePortalSession,
+});
 start();

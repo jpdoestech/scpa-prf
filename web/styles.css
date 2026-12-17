@@ -30,7 +30,7 @@ h1[tabindex="-1"]:focus{outline:none}
 .frame{min-height:100vh;min-height:100dvh}
 .sidebar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.35rem .5rem;background:#fff;color:var(--deep);border-bottom:1px solid var(--line);padding:.5rem .8rem .3rem;position:sticky;top:0;z-index:2}
 .brand{min-width:0}
-.brand strong{display:block;max-inline-size:25ch;font-size:.93rem;font-weight:750;line-height:1.25;text-wrap:balance;overflow-wrap:anywhere}
+.brand img{display:block;width:min(100%,11.5rem);height:auto}
 .nav{grid-column:1/-1;display:flex;gap:.25rem;min-width:0}
 .nav button{position:relative;flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:.35rem;color:var(--muted);border:0;border-radius:8px;background:transparent;padding:.45rem .4rem;min-width:0;min-height:44px;text-align:center;font-size:.78rem;line-height:1.2}
 .nav-icon{display:grid;place-items:center;flex:none;width:26px;height:26px;border-radius:var(--control-radius)}
@@ -290,6 +290,18 @@ textarea{resize:vertical}
 .login{min-height:100dvh;display:grid;place-items:center;padding:1rem}
 .login-shell{--login-inset:clamp(1rem,4vw,1.45rem);width:min(100%,25rem);background:var(--white);border:1px solid var(--line);border-radius:var(--panel-radius);overflow:hidden}
 .login-masthead{padding:.82rem var(--login-inset);border-bottom:1px solid var(--line);color:var(--deep)}
+.login-masthead:has([data-pwa-action]){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.6rem}
+.login-masthead .brand{flex:1 1 8rem}
+.login .login-masthead>.button{width:auto;flex:none}
+.pwa-notice{margin-bottom:.65rem;padding:.45rem .65rem;border:1px solid var(--line);border-radius:var(--panel-radius);background:#fff;color:var(--deep);font-size:.85rem}
+.pwa-notice [data-pwa-connection]:not([hidden]){display:block;padding:.3rem 0}
+.pwa-notice [data-pwa-update][hidden]{display:none}
+.pwa-settings,.pwa-settings-section{display:grid;gap:.45rem}
+.pwa-settings-section{border-top:1px solid var(--line);padding-block:.65rem .3rem;justify-items:start}
+.pwa-settings-section[hidden]{display:none}
+.pwa-settings p{margin:0}
+.pwa-settings [data-pwa-install-help]:empty{display:none}
+.pwa-offline-lock::backdrop{background:var(--canvas)}
 .login article{min-width:0;padding:var(--login-inset)}
 .login h1{font-size:1.65rem;line-height:1.2;margin:0 0 .8rem}
 .login form{display:grid;gap:.7rem}
@@ -637,7 +649,6 @@ textarea{resize:vertical}
   .frame{display:grid;grid-template-columns:232px minmax(0,1fr)}
   .sidebar{display:flex;flex-direction:column;align-items:stretch;padding:1.35rem .9rem;align-self:start;height:100dvh;border-right:1px solid var(--line);border-bottom:0;background:var(--rail)}
   .sidebar .brand{padding-inline:.35rem}
-  .sidebar .brand strong{font-size:1rem}
   .nav{margin-top:2rem;flex-direction:column}
   .nav button{justify-content:flex-start;text-align:left;font-size:.9rem;gap:.48rem;padding:.38rem .6rem;border-inline-start:3px solid transparent}
   .nav button[aria-current=page]{border-inline-start-color:var(--green)}

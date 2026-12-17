@@ -1,4 +1,5 @@
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 
 const url = process.env.PUBLIC_SUPABASE_URL?.trim() ?? '';
@@ -17,7 +18,7 @@ if (!demo && !key.startsWith('sb_publishable_')) {
 }
 await rm('dist', { recursive: true, force: true });
 await mkdir('dist', { recursive: true });
-for (const name of ['index.html', 'styles.css', 'assets']) {
+for (const name of ['index.html', 'styles.css', 'manifest.webmanifest', 'assets']) {
   await cp(`web/${name}`, `dist/${name}`, { recursive: true });
 }
 const { metafile } = await build({
@@ -49,4 +50,20 @@ if (!demo) {
   links.unshift(`<link rel="preconnect" href="${origin}" crossorigin>`);
 }
 const html = await readFile('dist/index.html', 'utf8');
-await writeFile('dist/index.html', html.replace('<link rel="stylesheet"', `${links.join('\n  ')}\n  <link rel="stylesheet"`));
+const worker = await readFile('web/sw.js', 'utf8');
+const publicFiles = (await readdir('dist/assets')).map(name => `dist/assets/${name}`);
+const hash = createHash('sha256').update(html).update(worker);
+for (const path of ['dist/app.js', 'dist/styles.css', 'dist/manifest.webmanifest', ...publicFiles.sort()]) {
+  hash.update(path).update(await readFile(path));
+}
+const version = hash.digest('hex').slice(0, 16);
+const publicScripts = Object.keys(metafile.outputs)
+  .filter(path => /^dist\/assets\/[\w-]+-[A-Z0-9]{8}\.js$/.test(path))
+  .map(path => path.slice('dist'.length));
+await Promise.all([
+  writeFile('dist/index.html', html.replace('__PRF_BUILD_ID__', version)
+    .replace('<link rel="stylesheet"', `${links.join('\n  ')}\n  <link rel="stylesheet"`)),
+  writeFile('dist/version.json', JSON.stringify({ version })),
+  writeFile('dist/sw.js', worker.replace('__PRF_BUILD_ID__', version)
+    .replace('__PRF_STATIC_ASSETS__', JSON.stringify(publicScripts))),
+]);

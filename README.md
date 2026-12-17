@@ -15,6 +15,12 @@ PUBLIC_DEMO=true npm run dev
 
 Open http://127.0.0.1:4173. Set `PUBLIC_DEMO=true` only for sample builds.
 
+## Install the portal
+
+Open **App settings** from sign-in or the account menu to install the Strellas Personnel Requisition Portal. The installed shortcut is named **Strellas PRF** and opens the same HTTPS portal at its root. On iPhone or iPad, use Safari’s **Share → Add to Home Screen**. On a supported desktop or Android browser, use **Install app** or the browser’s installation menu.
+
+App settings displays the running build and checks whether the portal host is reachable. Save or discard edits before choosing **Reload and update**. A disconnected launch shows a generic reconnect screen. An open editor keeps its edits in memory. After 15 minutes of inactivity while disconnected, the portal hides the workspace until it can recheck account access. Requests, drafts, exports, and approvals continue to use the existing authenticated Supabase workflow. The service worker can cache only fingerprinted public script chunks. The portal uses its existing in-app approval counts and history for notifications.
+
 ## Searchable dropdowns
 
 Use the shared `data-search-select` control for searchable directories. Choosing an option by touch, mouse, or keyboard closes the list and locks the displayed value. The **×** button beside the selection clears it and returns focus to the search field. Only a chosen option is saved. Keep fixed-choice dropdowns native.
