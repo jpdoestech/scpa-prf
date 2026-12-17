@@ -33,7 +33,8 @@ export const day = value => value ? calendar.format(new Date(value)) : '';
 const rangeDay = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const rangeDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
-export function neededDateRange({ needed, needed_to: end = needed }) {
+export function neededDateRange({ needed, needed_to: end = needed, needed_text }) {
+  if (needed_text) return needed_text;
   if (!needed) return '';
   const first = new Date(`${needed}T00:00:00Z`);
   const last = new Date(`${end || needed}T00:00:00Z`);
@@ -87,7 +88,7 @@ export const eventTitle = e => {
 
 const correctionFields = {
   requester_name: 'Requested by', branch_name: 'Branch / office', department_name: 'Department', position: 'Position title',
-  area: 'Assigned area / store', needed: 'Date needed from', needed_to: 'Date needed to', headcount: 'Headcount',
+  area: 'Assigned area / store', needed: 'Date needed from', needed_to: 'Date needed to', needed_text: 'Date needed', headcount: 'Headcount',
   service: 'Service time frame', service_other: 'Service time frame details', assignment: 'Work assignment',
   assignment_description: 'Brief description', assignment_remarks: 'Detailed work assignment',
   schedule: 'Work schedule', requisition: 'Requisition type', reason: 'Requisition details',

@@ -3,7 +3,8 @@ import {
   config, supabase, context, adminAccounts, dashboard, myRequestSummary, userPage, pendingApprovals, record, requestOptions, unreadAgencyRequests, markAgencyRequestRead, saveOfficerAutoApproval,
   optionDirectory, editRequestOption, addRequestOption, submit, decide, listDrafts, readDraft, saveDraft, deleteDraft, submitDraft, setDemoRole, currentDemoRole,
   pageSize, saveOwnName, updateOwnPassword, loadOwnPhoto, saveOwnPhoto, employeeDirectory, saveEmployeeBranches,
-  printSettings, savePrintSettings, approverRequestSettings, saveApproverRequestSettings, workforceView, workforcePage, workforceWrite, saveAgencyAccount, accountViewChoices,
+  printSettings, savePrintSettings, approverRequestSettings, saveApproverRequestSettings, dateNeededSettings, saveDateNeededSettings,
+  workforceView, workforcePage, workforceWrite, saveAgencyAccount, accountViewChoices,
 } from './data.js';
 import { statuses, services, assignments, assignmentRemarkEntries, requisitions, canDecide, canEditRequest, skippedApproval, nextActor, eventTitle, correctionHistory, neededDateRange, dateTime, approvalTime, prfNumber } from './model.js';
 import { enhanceSelects, focusSelect, syncTapSelect } from './search-select.js';
@@ -498,7 +499,7 @@ function renderList() {
           ${inbox && r.branch_name ? `<span class="inbox-mobile-branch" aria-hidden="true">${escape([r.branch_name, r.department_name].filter(Boolean).join(' · '))}</span>` : ''}</small></td>
       ${inbox ? `<td class="inbox-branch" role="cell">${escape(r.branch_name || '—')}${r.department_name ? `<br><small>${escape(r.department_name)}</small>` : ''}</td>` : ''}
       <td class="request-submitted" role="cell"><span class="due-label" aria-hidden="true">Requested</span> ${escape(approvalTime(r.submitted_at, true))}</td>
-      <td class="due" role="cell"><span class="due-label" aria-hidden="true">Needed</span> ${escape(neededDateRange(r.form))}</td>
+      <td class="due${r.form.needed_text ? ' due-text' : ''}" role="cell"><span class="due-label" aria-hidden="true">Needed</span> ${escape(neededDateRange(r.form))}</td>
       <td class="request-status" role="cell">${badge(r.status)}</td>
       <td class="data-action" role="cell">${button('record', action, 'secondary row-button', 'next',
         `data-id="${escape(r.id)}" aria-label="${action} ${r.number ? `${escape(r.number)}, ` : ''}${escape(r.form.position)}"`)}</td>
@@ -946,6 +947,7 @@ async function openClientUsers(message, focusTab) {
       <div class="user-tools-list">${button('new-branch', 'Add branch', 'secondary', 'plus')}
         ${requestOptionsAction}${button('workforce-permissions', 'Employee access', 'secondary', 'lock', 'aria-haspopup="dialog"')}
         ${button('approver-request-settings', 'Request permissions', 'secondary', 'lock', 'aria-haspopup="dialog"')}
+        ${button('date-needed-settings', 'Date needed format', 'secondary', 'clock', 'aria-haspopup="dialog"')}
         ${button('print-settings', 'Print templates', 'secondary', 'print', 'aria-haspopup="dialog"')}
         ${button('manage-prf-records', 'Manage PRF records', 'secondary', 'archive')}</div></details>
 ` : requestOptionsAction}${canManageScpaUsers() ? button('new-user', 'New user', 'primary', 'plus') : ''}</div></div>
@@ -1196,6 +1198,7 @@ function requestOptionFields(options, values, routingFields) {
 
 function formView(options) {
   const values = edit?.form ?? draft?.form ?? {};
+  const freeTextDates = edit || draft ? Object.hasOwn(values, 'needed_text') : options.date_needed_text_enabled;
   const val = name => escape(values[name]);
   const input = (name, label, type, options, opts) =>
     field(name, label, `<input name="${name}" type="${type}" value="${val(name)}" ${options}>`, opts);
@@ -1246,10 +1249,14 @@ function formView(options) {
         ${requestOptionFields(scoped ? { ...options, branch: [...new Set(routes.map(route => route.branch))] } : options,
           { ...values, branch: edit?.branch_name ?? draft?.form.branch ?? person.branch }, routeFields + officerField)}
         ${input('headcount', 'Number of personnel', 'text', 'inputmode="numeric" pattern="[1-9][0-9]{0,3}" title="Enter a whole number from 1 to 9,999." required')}
-        <fieldset class="request-dates"><legend>Date needed</legend><div class="request-date-inputs">
+        ${freeTextDates ? field('needed_text', 'Date needed',
+          `<input name="needed_text" type="text" value="${val('needed_text')}" maxlength="120" required
+            aria-label="Date needed" aria-describedby="needed-text-hint" pattern=".*\\S.*">
+          <small id="needed-text-hint">Enter dates such as Dec 11, 12 &amp; 14, 2026.</small>`, 'wide')
+          : `<fieldset class="request-dates"><legend>Date needed</legend><div class="request-date-inputs">
           ${input('needed', 'From', 'date', 'aria-label="Date needed from" required')}
           ${input('needed_to', 'To (optional)', 'date', `aria-label="Date needed to" min="${val('needed')}"`)}
-        </div></fieldset>
+        </div></fieldset>`}
       </div></section>
       <section class="panel request-panel" aria-labelledby="assignment-heading">
         <h2 id="assignment-heading">${icon('clock')}Assignment</h2><div class="assignment-fields">
@@ -2342,6 +2349,29 @@ app.addEventListener('click', async e => {
       if (saved) {
         popupNotice('Request permissions saved.');
       }
+    } catch (error) {
+      popupNotice(error.message, true);
+    } finally {
+      target.disabled = false;
+    }
+  } else if (action === 'date-needed-settings' && person?.superAdmin) {
+    try {
+      target.disabled = true;
+      const enabled = await dateNeededSettings();
+      if (!target.isConnected) return;
+      target.disabled = false;
+      const saved = await optionDialog('Date needed format',
+        `<p id="option-dialog-description">Choose how users enter dates on new requests. Existing requests and drafts keep their format.</p>
+        ${field('date-needed-format', 'Format', `<select name="date_format">
+          <option value="range"${enabled ? '' : ' selected'}>From and optional To</option>
+          <option value="text"${enabled ? ' selected' : ''}>Free text</option>
+        </select>`)}
+        ${optionDialogFooter('save', 'Save settings', 'check')}`, target, {
+          alert: false,
+          confirmation: { title: 'Save Date needed format?', message: 'This format will apply to new requests.', label: 'Save settings' },
+          save: form => saveDateNeededSettings(form.elements.date_format.value === 'text'),
+        });
+      if (saved) popupNotice('Date needed format saved.');
     } catch (error) {
       popupNotice(error.message, true);
     } finally {

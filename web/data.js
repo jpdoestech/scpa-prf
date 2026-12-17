@@ -98,6 +98,14 @@ export async function saveApproverRequestSettings(allowSupervisor, allowHrd) {
   }));
 }
 
+export async function dateNeededSettings() {
+  return unwrap(await supabase.rpc('prf_get_date_needed_settings'));
+}
+
+export async function saveDateNeededSettings(allowText) {
+  return unwrap(await supabase.rpc('prf_save_date_needed_settings', { allow_text: allowText }));
+}
+
 export async function printSettings() {
   return config.demo ? { templates: ['original', 'wrapped'], show_status_watermark: true, show_logo: false }
     : unwrap(await supabase.rpc('prf_get_print_settings'));
@@ -299,7 +307,7 @@ export async function dashboard({ mode, id, status, search, page, branchIds = []
 
   function query(s, term) {
     let q = supabase.from('requests').select(
-      'id,number,requester_name,status,submitted_at,branch_name,department_name:form->>department_name,position:form->>position,area:form->>area,needed:form->>needed,needed_to:form->>needed_to',
+      'id,number,requester_name,status,submitted_at,branch_name,department_name:form->>department_name,position:form->>position,area:form->>area,needed:form->>needed,needed_to:form->>needed_to,needed_text:form->>needed_text',
       { count: 'exact' },
     );
     if (mode === 'requests') q = q.eq('requester_id', id);
@@ -328,8 +336,8 @@ export async function dashboard({ mode, id, status, search, page, branchIds = []
     unwrap(reset);
     return { rows: [], total: reset.count };
   }
-  const rows = unwrap(result).map(({ position, area, needed, needed_to, ...row }) => ({
-    ...row, form: { position, area, needed, needed_to },
+  const rows = unwrap(result).map(({ position, area, needed, needed_to, needed_text, ...row }) => ({
+    ...row, form: { position, area, needed, needed_to, needed_text },
   }));
   return { rows, total: result.count };
 }

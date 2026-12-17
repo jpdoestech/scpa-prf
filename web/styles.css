@@ -170,6 +170,7 @@ select{max-width:100%;appearance:none;padding-right:2rem;background-image:url("d
 .data-table small{color:var(--muted);font-size:.8rem}
 .request-submitted,.due,.user-branch{color:var(--muted)}
 .request-submitted,.due{font-variant-numeric:tabular-nums}
+.request-table .due-text{overflow-wrap:anywhere}
 .due-label{margin-inline-end:.3rem;color:var(--deep);font-weight:700}
 .row-button .icon{width:16px;height:16px}
 .row-button .icon{order:1}
