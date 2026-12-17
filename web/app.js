@@ -6,7 +6,7 @@ import {
   printSettings, savePrintSettings, approverRequestSettings, saveApproverRequestSettings, workforceView, workforcePage, workforceWrite, saveAgencyAccount, accountViewChoices,
 } from './data.js';
 import { statuses, services, assignments, assignmentRemarkEntries, requisitions, canDecide, canEditRequest, skippedApproval, nextActor, eventTitle, correctionHistory, neededDateRange, dateTime, approvalTime, prfNumber } from './model.js';
-import { enhanceSelects, focusSelect } from './search-select.js';
+import { enhanceSelects, focusSelect, syncTapSelect } from './search-select.js';
 import { appToolsButton, appToolsNotice, startAppTools } from './pwa.js';
 
 const app = document.querySelector('#app');
@@ -2538,6 +2538,7 @@ app.addEventListener('click', async e => {
       printTemplateSelect.replaceChildren(...templates.map(key => new Option(printTemplateLabels[key], key)));
       printTemplateSelect.disabled = templates.length < 2;
       printPaperSize.value = paper;
+      syncTapSelect(printPaperSize);
       app.hidden = true;
       printPreview.hidden = false;
       window.scrollTo(0, 0);
@@ -2573,6 +2574,7 @@ const printTemplateSelect = document.getElementById('print-template-choice');
 const printPaperSize = document.getElementById('print-paper-size');
 const printButton = printPreview.querySelector('[data-action="send-to-printer"]');
 const closePrintButton = printPreview.querySelector('[data-action="close-print"]');
+enhanceSelects(printPreview);
 
 function loadPrintImages(preview) {
   const prepared = preview.prepared;
@@ -2605,6 +2607,7 @@ async function updatePrintLayout(event) {
   } catch (error) {
     printTemplateSelect.value = preview.template;
     printPaperSize.value = preview.paper;
+    syncTapSelect(printPaperSize);
     printDownload.disabled = !preview.layer || Boolean(preview.downloading);
     copyImageButton.disabled = !preview.layer || !canCopyImage;
     popupNotice(error.message, true);

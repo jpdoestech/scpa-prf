@@ -76,7 +76,12 @@ record remains immutable regardless of layout.
 
 ### Searchable selection
 
-Use the shared `SearchSelect` combobox for selection controls. Clicking or using
+Use the shared tap-only picker for Branch, filters, pagination, and other
+selection controls that do not need search. Use a checkmark for the current
+option and a button trigger so the mobile keyboard stays closed. Preserve the
+underlying select for form submission, validation, and change events.
+
+Use the shared `SearchSelect` combobox for searchable controls. Clicking or using
 Arrow keys opens the dropdown; users type in that same field to filter options,
 choose with touch/click or Arrow keys + Enter, and dismiss with Escape or Tab.
 Free text never becomes a selected record. Preserve the chosen label when a
