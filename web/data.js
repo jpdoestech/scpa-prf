@@ -307,7 +307,7 @@ export async function dashboard({ mode, id, status, search, page, branchIds = []
 
   function query(s, term) {
     let q = supabase.from('requests').select(
-      'id,number,requester_name,status,submitted_at,branch_name,department_name:form->>department_name,position:form->>position,area:form->>area,needed:form->>needed,needed_to:form->>needed_to,needed_text:form->>needed_text',
+      'id,number,requester_name,status,submitted_at,branch_name,department_name:form->>department_name,position:form->>position,area:form->>area,headcount:form->>headcount,needed:form->>needed,needed_to:form->>needed_to,needed_text:form->>needed_text',
       { count: 'exact' },
     );
     if (mode === 'requests') q = q.eq('requester_id', id);
@@ -336,8 +336,8 @@ export async function dashboard({ mode, id, status, search, page, branchIds = []
     unwrap(reset);
     return { rows: [], total: reset.count };
   }
-  const rows = unwrap(result).map(({ position, area, needed, needed_to, needed_text, ...row }) => ({
-    ...row, form: { position, area, needed, needed_to, needed_text },
+  const rows = unwrap(result).map(({ position, area, headcount, needed, needed_to, needed_text, ...row }) => ({
+    ...row, form: { position, area, headcount, needed, needed_to, needed_text },
   }));
   return { rows, total: result.count };
 }
