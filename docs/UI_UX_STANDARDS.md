@@ -23,9 +23,24 @@ Apply these rules to all future screens, including account and agency workspaces
   Compact/Comfortable density and Guided/Full request editor are independent
   browser preferences. Never force dark or system mode. Theme paper output
   remains independent from the interface.
-- Keep keyboard focus visible only for the actual focused control, not adjacent
-  clear/close controls. Never globally remove focus rings. Support Escape,
-  visible labels, screen reader announcements, reduced motion, and native zoom.
+- Use one visible focus indicator per interactive control. Compound search and
+  searchable selectors paint a single inset 2px outline on the rounded field
+  only when their text input owns focus; suppress that input’s internal outline.
+  Directory search owns its own outline, not the surrounding results list.
+  Never paint an ancestor and its child simultaneously or outline an entire
+  card/table row when a nested button or checkbox has focus. Keep a separate
+  keyboard indicator on a directly focused clear, toggle, close or action button.
+- After choosing a searchable option, retain keyboard focus on the selected
+  field or dismiss the touch keyboard without moving focus; do not
+  automatically focus Clear, Close, or Submit. Preserve Tab order, Escape,
+  native validation and dialog focus restoration. Static headings/status
+  regions may receive programmatic focus without a decorative border.
+- Use a shared, contrast-aware focus token in Light and Dark themes and show
+  invalid fields with the error token. Do not suppress keyboard focus globally.
+  Touch interactions must not leave persistent hover backgrounds or duplicate
+  focus lines. File picker and visually hidden radio inputs use their visible
+  proxy as the single keyboard indicator. Support visible labels, screen reader
+  announcements, reduced motion and native zoom.
 - Use existing searchable selectors and native fixed/date controls. Preserve
   underlying selected values, validation, keyboard navigation, and search
   dismissal. Unselected free text is not a valid directory value.
@@ -62,6 +77,10 @@ For every form and dialog verify first/last fields, numeric/date controls,
 long names, textarea caret, onscreen keyboard, orientation, validation, save,
 cancel and input retention. The physical iPhone XS Chrome keyboard regression
 remains mandatory for device acceptance. Emulation is not a physical-device test.
+Run the focus regression suite on all viewport sizes; check the actual focused
+element, ancestor/child outline exclusivity, inset outline geometry, keyboard
+Tab/Shift+Tab, touch selection and clear, default/invalid state, dialog restore,
+and Light/Dark variants. Test actual iOS Safari/Chrome with its keyboard open.
 Check loading/empty/error, read-only and role restrictions, long pagination
 values, return focus, dark/light appearance, print and offline behavior. Record
 actual viewport, role, screen, result and untested cases. Commit descriptive
