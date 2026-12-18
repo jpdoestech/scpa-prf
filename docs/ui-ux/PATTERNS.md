@@ -17,4 +17,4 @@ rather than copying a screen wholesale.
 | Loading placeholders | refreshList, .list-skeleton | Existing results remain while refreshing; accessible loading status |
 | PWA installation | pwa.js, sw.js | No private data service-worker caching; existing update/logout guards |
 | Paper export | print.js, print-pdf.js | A4 and Letter remain independent of interface theme |
-| Accessibility / focus | styles.css, UI_UX_STANDARDS.md | Keyboard, actual focus, reduced motion and touch target regression |
+| Accessibility / focus | styles.css, UI_UX_STANDARDS.md | Single visible focus owner; no nested or unrelated borders; touch/keyboard, light/dark and validation regression |

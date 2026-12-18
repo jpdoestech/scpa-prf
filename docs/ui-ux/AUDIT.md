@@ -39,3 +39,19 @@ personalized landing/notification preferences, custom column sorting and
 visibility require further authorization-aware design and testing. They are not
 silently simulated. Retain the current approval-first landing and default
 newest-first server order until those changes are explicitly verified.
+
+## Focus-border hotfix — 2026-12-18
+
+Reported on iPhone Chrome: the request search showed overlapping outlines and
+vertical lines because the globally styled input and its parent both drew focus.
+The shared CSS now uses single focus ownership, inset text-field outlines,
+theme-aware focus/error colors and independent keyboard-only button indicators.
+Searchable selection no longer focuses the neighboring clear/submit button.
+
+`CHROMIUM_PATH=/tmp/chromium python tests/focus-audit.py` passed at all 11
+viewport sizes in both Light and Dark (22 screen/theme combinations) using
+synthetic shared-component markup and the actual searchable selector module,
+with emulated touch, keyboard selection and validation checks. The production
+build configuration was not used for tests. The previous 132 width checks and
+demo workflows also passed again. Real iOS keyboard/VoiceOver and authenticated
+admin/workforce screen verification remain device/staging acceptance checks.
