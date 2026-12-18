@@ -1078,3 +1078,80 @@ button:focus:not(:focus-visible),summary:focus:not(:focus-visible){outline:none}
   .stat dt{font-size:.78rem}
   .stat dd{font-size:1.45rem;line-height:1.15}
 }
+
+/* Strellas shared surface system: restrained native-inspired groups, not a
+   platform replica. Keep business-specific states and paper output independent. */
+:root{
+  --canvas:#f5f7f6;--rail:#eef2ef;--line:#e1e7e3;--control-border:#becac2;
+  --control-bg:#fff;--surface-subtle:#eef2ef;--panel-radius:16px;--control-radius:11px;
+  --action-radius:12px;--group-spacing:1rem;--group-inset:clamp(.9rem,2.1vw,1.15rem);
+  --guide-top:max(.45rem,env(safe-area-inset-top));
+}
+:root[data-theme=dark]{--canvas:#141e1a;--rail:#18241e;--line:#3a5144;--control-border:#60796a;--control-bg:#202e27;--surface-subtle:#26362e}
+.heading h1{letter-spacing:-.035em}
+.panel,.login-shell,.option-dialog{border-radius:var(--panel-radius)}
+:is(.request-panel,.workforce-record-panel,.employee-directory,.option-directory,.users-panel){border-color:var(--line)}
+:is(.panel-header,.request-panel>h2,.workforce-panel-header){padding:var(--group-inset);border-color:var(--line)}
+:is(.request-panel>div,.request-panel>form,.workforce-panel-body,.panel-content){padding:var(--group-inset)}
+:is(.request-panel>h2,.workforce-panel-header h2){font-size:1.08rem;letter-spacing:-.018em;color:var(--ux-ink)}
+:is(label.field,.request-option-label){font-size:.91rem;font-weight:650;color:var(--muted)}
+:is(.field>input,.field>textarea,.field>select,.tap-select-trigger,.search-select input:not(.search input),.select-value){font-size:1rem}
+:where(.field>input,.field>textarea,.field>select,.tap-select-trigger){line-height:1.4}
+:where(.field>input,.field>textarea,.field>select,.tap-select-trigger,.search-select){min-width:0}
+.button{border-radius:var(--action-radius)}
+.badge{border-radius:999px}
+.option-entry-icon,.option-action-icon{border-radius:10px}
+.workforce-list>li,.option-entry{min-height:52px}
+.profile-settings{gap:var(--group-spacing)}
+.settings-group{display:grid;min-width:0;gap:0;border:1px solid var(--line);background:var(--white);border-radius:var(--panel-radius)}
+.settings-group>h3{display:flex;align-items:center;gap:.5rem;padding:.7rem .8rem;color:var(--ux-ink);font-size:.95rem}
+.settings-group>h3 .icon{width:28px;height:28px;padding:5px;color:var(--green);background:var(--accent-soft);border-radius:9px}
+.settings-group>:is(.field,.settings-density,.branch-check){padding:.75rem .8rem;border-top:1px solid var(--line)}
+.settings-group .field{font-weight:650;color:var(--ux-ink)}
+.settings-density h4{font-size:.91rem;font-weight:650;margin:0 0 .4rem;color:var(--ux-ink)}
+.settings-group>.branch-check{display:flex;align-items:center;gap:.6rem}
+.settings-group .branch-check small{display:block;color:var(--muted);font-size:.78rem;font-weight:400;margin-top:.2rem}
+.settings-group>.branch-check input{flex:none}
+.option-dialog:has(.profile-settings){background:var(--canvas);width:min(31rem,calc(100% - 1.5rem))}
+.option-dialog:has(.profile-settings) .option-dialog-footer{background:var(--canvas)}
+.account-menu-panel .button{min-height:44px}
+.request-step-toolbar{gap:.55rem;padding:.7rem .85rem;background:var(--white);border-radius:var(--panel-radius);align-self:start}
+.request-step-title{display:flex;align-items:baseline;flex-wrap:wrap;gap:.2rem .55rem;min-width:0}
+.request-step-title strong{font-size:.94rem;font-weight:750;color:var(--ux-ink)}
+.step-count{font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.request-step-header .button{min-height:36px;flex:none;padding-inline:.6rem}
+.request-steps{gap:.25rem .45rem}
+.request-steps li{border:0;padding:0;font-weight:600;line-height:1.3}
+.request-steps li::before{content:"";display:block;height:5px;border-radius:999px;background:var(--line);margin-bottom:.35rem}
+.request-steps li:is(.complete,[aria-current=step])::before{background:var(--green)}
+:root[data-theme=dark] .request-steps li:is(.complete,[aria-current=step])::before{background:var(--focus-ring)}
+.request-editor[data-guided=true] .request-step-toolbar{position:sticky;top:var(--guide-top);z-index:6;box-shadow:0 4px 14px #102d2810}
+html:has(.request-editor[data-guided=true]){scroll-padding-top:calc(var(--guide-top) + 7.5rem)}
+.request-editor[data-guided=true]>.request-panel>h2{font-size:clamp(1.12rem,3vw,1.35rem);padding-bottom:.35rem;border-bottom:0}
+.request-editor[data-guided=true]>.request-panel>div{padding-top:.55rem}
+.request-editor[data-guided=true] :is(.field-grid,.assignment-fields){gap:1rem}
+.request-editor[data-guided=true] :is(.field,.request-option){gap:.42rem}
+.request-editor[data-guided=true] .request-dates{padding:.55rem .65rem .7rem;border-color:var(--line);border-radius:var(--control-radius)}
+.request-editor-actions{background:var(--white);border:1px solid var(--line);border-radius:var(--panel-radius);padding:.65rem}
+@media(max-width:819px){
+  .frame:has(.request-editor[data-guided=true]) .sidebar{position:static}
+  .page{padding-inline:max(.85rem,env(safe-area-inset-left)) max(.85rem,env(safe-area-inset-right))}
+  .request-step-header .button{min-height:44px}
+  .request-editor[data-guided=true] :is(.field>input,.field>select,.tap-select-trigger,.search-select,.request-option-add){min-height:48px}
+  .request-editor[data-guided=true] .search-select input:not(.search input){min-height:46px}
+  .request-editor[data-guided=true] .request-option-add{border-radius:var(--control-radius);width:48px}
+  .request-editor[data-guided=true] .request-panel :is(.field-grid,.assignment-fields){gap:1rem}
+  .request-editor-actions{padding:.65rem .65rem max(.65rem,env(safe-area-inset-bottom))}
+  .request-table tbody .request-row{padding:var(--group-inset);border-radius:var(--panel-radius)}
+  .register .pagination{border-top:0}
+  .option-dialog.option-action-sheet{border-radius:20px 20px 0 0}
+  .workforce-panel-header,.panel-header{gap:.6rem}
+}
+@media(max-width:369px){.request-step-toolbar{padding:.55rem .65rem}.request-step-title{display:grid;gap:.1rem}.request-steps{gap:.25rem}}
+/* Keep usable reading space with a short/keyboard-reduced viewport. */
+@media(max-height:520px){
+  .request-editor[data-guided=true] .request-step-toolbar{position:static}
+  html:has(.request-editor[data-guided=true]){scroll-padding-top:1rem}
+}
+.keyboard-open .request-editor[data-guided=true] .request-step-toolbar{position:static}
+:root.keyboard-open:has(.request-editor[data-guided=true]){scroll-padding-top:1rem}

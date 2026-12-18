@@ -403,13 +403,19 @@ async function openSettings(trigger) {
   if (menu) menu.open = false;
   const result = await optionDialog('Settings', `<div class="profile-settings">
     <p id="option-dialog-description">Personalize the portal on this browser.</p>
-    <h3 id="list-density-heading">List density</h3>${densityControl()}
-    ${preferenceSelect('theme', 'Appearance', { light: 'Light', dark: 'Dark', system: 'System' })}
-    ${preferenceSelect('register', 'Request list layout', { auto: 'Adaptive table / cards', cards: 'Cards on every screen' })}
-    ${preferenceSelect('editor', 'Request editor', { auto: 'Adaptive (guided on phones)', guided: 'Guided', full: 'Full form' })}
-    ${preferenceSelect('autosave', 'Private draft autosave', { off: 'Off — save manually', on: 'On — save changes automatically' })}
-    ${person.role === 'employee' && !inReadMode() ? `<label class="branch-check"><input type="checkbox" name="officer-auto-approval" ${person.officerAutoApprove ? 'checked' : ''}>
-      <span><strong>Auto-approve Recruitment Officer review</strong><small>Applies to branch-only PRFs that name you.</small></span></label>` : ''}</div>
+    <section class="settings-group" aria-labelledby="appearance-heading">
+      <h3 id="appearance-heading">${icon('sliders')} Display</h3>
+      ${preferenceSelect('theme', 'Appearance', { light: 'Light', dark: 'Dark', system: 'System' })}
+      <div class="settings-density"><h4 id="list-density-heading">List density</h4>${densityControl()}</div>
+      ${preferenceSelect('register', 'Request list layout', { auto: 'Adaptive table / cards', cards: 'Cards on every screen' })}
+    </section>
+    <section class="settings-group" aria-labelledby="workflow-heading">
+      <h3 id="workflow-heading">${icon('list')} Request preferences</h3>
+      ${preferenceSelect('editor', 'Request editor', { auto: 'Adaptive (guided on phones)', guided: 'Guided', full: 'Full form' })}
+      ${preferenceSelect('autosave', 'Private draft autosave', { off: 'Off — save manually', on: 'On — save changes automatically' })}
+      ${person.role === 'employee' && !inReadMode() ? `<label class="branch-check setting-switch"><input type="checkbox" role="switch" name="officer-auto-approval" ${person.officerAutoApprove ? 'checked' : ''}>
+      <span><strong>Auto-approve Recruitment Officer review</strong><small>Applies to branch-only PRFs that name you.</small></span></label>` : ''}
+    </section></div>
     ${optionDialogFooter('apply', 'Apply', 'check')}`, launcher,
     { compact: true, alert: false, save: async form => {
       const settings = new FormData(form);
