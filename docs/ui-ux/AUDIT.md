@@ -112,3 +112,30 @@ staging and physical iOS/Android acceptance remain required.
 ### Recommendation 10 follow-up (2026-12-19)
 
 Added permission-scoped directory finder, optional desktop columns and shortcuts, scoped workspace insights, and opt-in device notifications. Demo browser regression covers the new controls on 11 viewport sizes. Service-worker test verifies generic content and safe root navigation. Isolated PostgreSQL test exercises service-only table/RPC access, subscription ownership, branch/department restrictions, leasing and session removal. Live push delivery, Deno runtime, authenticated real-account directory and physical iOS/Android acceptance remain staging checks; no production migration or schedule was run from this audit.
+
+### Pre-merge staging regression (2026-12-19)
+
+Isolated PostgreSQL/PGlite replayed all 53 application migrations against synthetic
+accounts; Auth, Storage and Cron infrastructure were stubbed. Actual RPC and RLS
+checks passed for directory projections, role/branch isolation, submission,
+return, resubmission, officer/supervisor/HRD decisions, stale versions, mandatory
+reasons, PRF numbering, scoped push and session cleanup. A failing regression
+exposed a missed alert when a previously read coordinator request was resubmitted
+to an assigned officer; the new push eligibility predicate now includes current
+assigned pending officers, without changing request or approval mutations.
+
+Device settings now allow local unsubscribe when the push backend is unavailable;
+server cleanup is explicitly reported as unconfirmed if it fails. Account/route
+changes during notification permission and subscription are checked. The compiled
+worker contract test covers authentication, session validation, malformed input,
+provider restrictions, ownership, generic content, retry and removal. This is
+a mocked network/Deno test, not real provider delivery.
+
+Reproduce with `node tests/push-worker-audit.mjs`,
+`PGLITE_MODULE=/path/to/pglite/dist/index.js node tests/staging-audit.mjs` and
+`PGLITE_MODULE=/path/to/pglite/dist/index.js node tests/push-audit.mjs`.
+No production data, migrations, scheduler or secrets were changed.
+The protected Vercel preview and an isolated hosted Supabase staging project
+must still be verified with authorized synthetic users. Do not use production
+as staging; verify deployment, Auth, PostgREST, actual push worker invocation,
+provider delivery/revocation and physical iOS/Android before merge.
