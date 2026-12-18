@@ -11,10 +11,18 @@ rather than copying a screen wholesale.
 | Responsive records / cards | renderList, .request-table | One server data page, full mobile card and accessible desktop table |
 | Compact search and filtering | listView, search-select.js | No horizontal overflow, debounce, persistent list return state |
 | Guided and full form | setupRequestSteps, formView | Same form values and validation; step navigation and review |
+| Sticky guided progress | setupRequestSteps, .request-step-header | Visible step count and progress on scroll; static on keyboard/short viewport; no lost form values |
+| Grouped settings / clean surfaces | openSettings, styles.css | Original Strellas palette, related settings grouped, clear control labels, safe-area layout |
 | Private draft continuity | scheduleDraftSave, saveDraft, listDrafts | Opt-in autosave with optimistic version and visible failures |
 | Approval progress / decision | detailView, decision-form | Actual events and next actor; unchanged confirmation and validation |
 | Shared overlays | optionDialog, popupNotice, search-select.js | Native modal focus, keyboard-aware positioning, dismissible feedback |
 | Loading placeholders | refreshList, .list-skeleton | Existing results remain while refreshing; accessible loading status |
 | PWA installation | pwa.js, sw.js | No private data service-worker caching; existing update/logout guards |
 | Paper export | print.js, print-pdf.js | A4 and Letter remain independent of interface theme |
-| Accessibility / focus | styles.css, UI_UX_STANDARDS.md | Keyboard, actual focus, reduced motion and touch target regression |
+| Accessibility / focus | styles.css, UI_UX_STANDARDS.md | Single visible focus owner; no nested or unrelated borders; touch/keyboard, light/dark and validation regression |
+| Request list sorting / optional column | requestSorts, dashboard, .list-tools | Stable server sort before pagination, mobile retains all dates |
+| Session-scoped list state | rememberList, goList | Per-list filter/search/sort/page/scroll; cleared on account transition; no private browser storage |
+| Scoped finder and quick actions | openWorkspaceFinder | Ctrl/Cmd+K, authorized navigation, limited real request results, existing dirty-form guard |
+| Live list refresh | refreshList, refresh preference | Manual refresh; opt-out background refresh; retains existing records on failure; focused controls protected |
+| User-selected landing | ux.landing, start | Approval-first default; fallback when chosen destination unavailable |
+| In-app approval notification center | refreshApprovalCount, notifications | Actual pending count, agency notification opens tagged transactions; not background push |

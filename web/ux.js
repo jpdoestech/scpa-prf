@@ -8,6 +8,9 @@ export const ux = {
   editor: read('editor', 'auto', ['auto', 'guided', 'full']),
   autosave: read('autosave', 'off', ['on', 'off']),
   register: read('register', 'auto', ['auto', 'cards']),
+  landing: read('landing', 'auto', ['auto', 'requests', 'transactions']),
+  dates: read('dates', 'all', ['all', 'needed']),
+  refresh: read('refresh', 'on', ['on', 'off']),
 };
 const scheme = matchMedia('(prefers-color-scheme: dark)');
 export function applyAppearance() {
@@ -32,8 +35,9 @@ export function setupRequestSteps(form) {
   const submit = footer.querySelector('[type=submit]');
   const toolbar = document.createElement('div');
   toolbar.className = 'request-step-toolbar';
-  toolbar.innerHTML = '<div class="request-step-header"><strong>Request form</strong><button type="button" class="button secondary step-toggle"></button></div><ol class="request-steps" aria-label="Form progress"></ol>';
+  toolbar.innerHTML = '<div class="request-step-header"><div class="request-step-title"><strong>Request form</strong><span class="step-count" role="status"></span></div><button type="button" class="button secondary step-toggle"></button></div><ol class="request-steps" aria-label="Form progress"></ol>';
   const progress = toolbar.querySelector('ol');
+  const count = toolbar.querySelector('.step-count');
   const toggle = toolbar.querySelector('button');
   const review = document.createElement('section');
   review.className = 'panel request-panel step-review';
@@ -77,6 +81,8 @@ export function setupRequestSteps(form) {
     sections.forEach((section, i) => { section.hidden = guided && step !== i; });
     review.hidden = !guided || step !== 3;
     progress.hidden = !guided;
+    count.hidden = !guided;
+    count.textContent = guided ? `Step ${step + 1} of ${sectionNames.length}` : '';
     previous.hidden = !guided || step === 0;
     next.hidden = !guided || step === 3;
     submit.hidden = guided && step !== 3;

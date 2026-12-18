@@ -1,4 +1,4 @@
-# SCPA PRF — mobile-first UI/UX standards
+# Strellas PRF — mobile-first UI/UX standards
 
 ## Product direction
 The Strellas Personnel Requisition Portal is a task-first enterprise workspace;
@@ -6,6 +6,19 @@ approximately 80% of users use mobile devices. Prefer a clean, original,
 green-accented interface over a desktop screen shrunk to fit. Use the self-hosted
 Manrope font, semantic surfaces, subtle borders, one clear action, consistent
 line icons, and no decorative clutter. Do not copy another proprietary UI.
+
+## Clean visual system
+- Use the Strellas green accent, neutral canvas, softly rounded surface groups,
+  restrained semantic borders, and a consistent title/label/value hierarchy.
+  Apply the shared tokens to every module; avoid one-off colors, shadows,
+  decorative badges or nested card outlines. Use original icons and layouts.
+- Group related preferences and list items into panels with subtle dividers;
+  use clear labels, visible selected values and generous touch targets.
+- Guided forms show the current step, total count and segmented progress.
+  Keep the guide sticky at the top during normal scrolling and reserve
+  scroll clearance for focused fields. Release stickiness on short viewports
+  and while the keyboard is open so the form remains usable. Preserve the
+  full-form alternative, existing validation, and draft/submit actions.
 
 ## Reusable patterns
 See [the UI/UX pattern catalog](ui-ux/PATTERNS.md) for implementation references.
@@ -23,9 +36,24 @@ Apply these rules to all future screens, including account and agency workspaces
   Compact/Comfortable density and Guided/Full request editor are independent
   browser preferences. Never force dark or system mode. Theme paper output
   remains independent from the interface.
-- Keep keyboard focus visible only for the actual focused control, not adjacent
-  clear/close controls. Never globally remove focus rings. Support Escape,
-  visible labels, screen reader announcements, reduced motion, and native zoom.
+- Use one visible focus indicator per interactive control. Compound search and
+  searchable selectors paint a single inset 2px outline on the rounded field
+  only when their text input owns focus; suppress that input’s internal outline.
+  Directory search owns its own outline, not the surrounding results list.
+  Never paint an ancestor and its child simultaneously or outline an entire
+  card/table row when a nested button or checkbox has focus. Keep a separate
+  keyboard indicator on a directly focused clear, toggle, close or action button.
+- After choosing a searchable option, retain keyboard focus on the selected
+  field or dismiss the touch keyboard without moving focus; do not
+  automatically focus Clear, Close, or Submit. Preserve Tab order, Escape,
+  native validation and dialog focus restoration. Static headings/status
+  regions may receive programmatic focus without a decorative border.
+- Use a shared, contrast-aware focus token in Light and Dark themes and show
+  invalid fields with the error token. Do not suppress keyboard focus globally.
+  Touch interactions must not leave persistent hover backgrounds or duplicate
+  focus lines. File picker and visually hidden radio inputs use their visible
+  proxy as the single keyboard indicator. Support visible labels, screen reader
+  announcements, reduced motion and native zoom.
 - Use existing searchable selectors and native fixed/date controls. Preserve
   underlying selected values, validation, keyboard navigation, and search
   dismissal. Unselected free text is not a valid directory value.
@@ -62,7 +90,41 @@ For every form and dialog verify first/last fields, numeric/date controls,
 long names, textarea caret, onscreen keyboard, orientation, validation, save,
 cancel and input retention. The physical iPhone XS Chrome keyboard regression
 remains mandatory for device acceptance. Emulation is not a physical-device test.
+Run the focus regression suite on all viewport sizes; check the actual focused
+element, ancestor/child outline exclusivity, inset outline geometry, keyboard
+Tab/Shift+Tab, touch selection and clear, default/invalid state, dialog restore,
+and Light/Dark variants. Test actual iOS Safari/Chrome with its keyboard open.
 Check loading/empty/error, read-only and role restrictions, long pagination
 values, return focus, dark/light appearance, print and offline behavior. Record
 actual viewport, role, screen, result and untested cases. Commit descriptive
 changes, push only verified work, and report deployment separately.
+
+## Approved design direction (recommendations 1–10)
+Maintain mobile-first enterprise minimalism, role-based navigation and
+workspaces, adaptive request cards/registers, guided/full request creation,
+real approval progress, accessible decisions, responsive desktop/tablet
+layouts, user-selected appearance, and modern task assistance.
+
+- **Scoped finder / quick actions:** Ctrl/Cmd+K opens Find outside editors.
+  Destination actions come from current authorized navigation; request searches
+  use the existing scoped query for each authorized request list. Never query
+  unrestricted tables or cache results, and never bypass a dirty-form guard.
+  Search results are grouped and limited, with full search in the list.
+- **Register sorting and state:** apply allowlisted stable sort to the entire
+  authorized result set before pagination; keep the newest-first default.
+  Restore per-list filter/search/sort/page/scroll in memory during the current
+  account session. Clear state on sign-out, role change and account-view restart.
+  Do not persist search terms, record IDs or private data in browser preferences.
+- **Personalization:** optional landing workspace must be authorized and the
+  automatic approval-first default remains. Optional requested-date column
+  visibility applies only to wide adaptive tables; cards keep all details.
+- **Refresh / notifications:** show actual scoped counts, explicit manual refresh
+  and opt-out periodic refresh while the list is visible. Do not replace focused
+  controls or interfere with dialogs; retain results if background refresh fails.
+  Clicking agency notification must open the tagged transaction view. No native
+  push claims unless authenticated subscription ownership, server delivery,
+  permission, revocation, logout cleanup and device acceptance are verified.
+- **Future additions:** distinguish functional search of records from navigation
+  to a workspace. Adding cross-module directory result search, arbitrary
+  column/sort options, personalized notification delivery or server push must
+  reuse authorization, use privacy-safe bounded queries, and carry dedicated QA.

@@ -1,7 +1,7 @@
 import { ux, setPreference, preferenceSelect, setupRequestSteps } from './ux.js';
 import { accountViewCommand, currentAccountView, setAccountView } from './account-view.js';
 import {
-  config, supabase, context, adminAccounts, dashboard, myRequestSummary, userPage, pendingApprovals, record, requestOptions, unreadAgencyRequests, markAgencyRequestRead, saveOfficerAutoApproval,
+  config, supabase, context, adminAccounts, dashboard, requestSorts, myRequestSummary, userPage, pendingApprovals, record, requestOptions, unreadAgencyRequests, markAgencyRequestRead, saveOfficerAutoApproval,
   optionDirectory, editRequestOption, addRequestOption, submit, decide, listDrafts, readDraft, saveDraft, deleteDraft, submitDraft, setDemoRole, currentDemoRole,
   pageSize, saveOwnName, updateOwnPassword, loadOwnPhoto, saveOwnPhoto, employeeDirectory, saveEmployeeBranches,
   printSettings, savePrintSettings, approverRequestSettings, saveApproverRequestSettings, dateNeededSettings, saveDateNeededSettings,
@@ -100,6 +100,13 @@ let agencyAccountsDirectory;
 let paper = 'A4';
 let searchTimer;
 let requestListReturn;
+let requestSort = 'newest';
+const listMemory = new Map();
+const rememberList = () => {
+  if (requestScreens.includes(screen) && app.querySelector('#request-list')) {
+    listMemory.set(screen, { mode: screen, page, filter, inboxStatus, search, sort: requestSort, scroll: window.scrollY });
+  }
+};
 const optionKinds = { branch: 'Branch', position: 'Position title', area: 'Assigned area', department: 'Department' };
 const adminOption = kind => ['branch', 'department'].includes(kind);
 let optionKind = 'branch';
@@ -109,6 +116,7 @@ const printTemplateLabels = { original: 'Original PRF', wrapped: 'Wrapped PRF' }
 let printReturn;
 const canCopyImage = Boolean(navigator.clipboard?.write && window.ClipboardItem);
 let approvalCount = 0;
+let approvalCountKnown = false;
 let approvalRevision = 0;
 let approvalLoading = false;
 const pageSizes = [pageSize, 25, 50, 100];
@@ -145,6 +153,8 @@ const adminDisplayName = () => {
 let agencyUnreadCount = 0;
 const navigationCount = count => count > 99 ? '99+' : count;
 function renderApprovalCount() {
+  const count = document.querySelector('[data-queue-count]');
+  if (count) count.textContent = approvalCountKnown ? approvalCount : '–';
   const agencyBadge = document.getElementById('pending-agency-count');
   if (agencyBadge) {
     agencyBadge.hidden = !agencyUnreadCount;
@@ -157,8 +167,7 @@ function renderApprovalCount() {
   const message = approvalCount === 1 ? '1 request awaiting your approval' : `${approvalCount} requests awaiting your approval`;
   const summary = document.getElementById('pending-approval-summary');
   const description = agencyUnreadCount ? `${message}. ${agencyUnreadCount} new agency requests.` : message;
-  const notification = document.querySelector('[data-action="notifications"]');
-  if (notification) notification.setAttribute('aria-label', 'Notifications: ' + description);
+  for (const notification of document.querySelectorAll('[data-action="notifications"]')) notification.setAttribute('aria-label', 'Notifications: ' + description);
   if (summary.textContent === description) return;
   badge.hidden = !approvalCount;
   badge.textContent = approvalCount ? navigationCount(approvalCount) : '';
@@ -169,6 +178,7 @@ function resetApprovalCount() {
   ++approvalRevision;
   approvalLoading = false;
   approvalCount = 0;
+  approvalCountKnown = false;
   agencyUnreadCount = 0;
 }
 
@@ -182,6 +192,7 @@ async function refreshApprovalCount(force = false, queueTotal) {
     ]);
     if (revision !== approvalRevision) return;
     approvalCount = count ?? 0;
+    approvalCountKnown = count != null;
     agencyUnreadCount = unread ?? 0;
     renderApprovalCount();
   } catch { /* Retry on the next scheduled refresh. */ }
@@ -293,7 +304,8 @@ function renderFrame(content) {
       ${config.demo ? `<select id="demo-role" aria-label="Demo role">
         ${Object.entries(roleLabels).filter(([key]) => key !== 'other')
           .map(([key, label]) => `<option value="${key}" ${key === currentDemoRole() ? 'selected' : ''}>${label}</option>`).join('')}
-      </select>${button('settings', '', 'secondary demo-settings', 'sliders', 'aria-label="Settings" title="Settings" aria-haspopup="dialog"')}
+      </select>${button('workspace-finder', '', 'secondary demo-settings', 'search', 'aria-label="Find requests and workspaces" aria-haspopup="dialog"')}
+      ${button('settings', '', 'secondary demo-settings', 'sliders', 'aria-label="Settings" title="Settings" aria-haspopup="dialog"')}
         <button class="button secondary demo-settings" type="button" data-pwa-action="settings" aria-label="App settings" title="App settings" aria-haspopup="dialog">${icon('download')}</button>` : `<details class="account-menu">
         <summary class="button secondary profile-button" aria-label="Account menu">
         <span class="avatar account-avatar" data-own-avatar aria-hidden="true">${avatarImage()}</span>
@@ -303,6 +315,7 @@ function renderFrame(content) {
           ${viewed ? `<p class="account-view-summary">${escape(viewedRoleName(person.role))} · ${mode}</p>`
             : button('profile', 'My account', 'secondary', 'person', screen === 'profile' ? 'aria-current="page"' : '')}
           ${person.superAdmin ? button('account-view-start', 'Use another account', 'secondary', 'users', 'aria-haspopup="dialog"') : ''}
+          ${button('workspace-finder', 'Find requests and workspaces', 'secondary', 'search', 'aria-haspopup="dialog"')}
           ${person.approver ? button('notifications', 'Notifications', 'secondary', 'bell', 'aria-haspopup="dialog"') : ''}
           ${button('settings', 'Settings', 'secondary', 'sliders', 'aria-haspopup="dialog"')}
           ${appToolsButton}
@@ -311,7 +324,7 @@ function renderFrame(content) {
       </details>
         ${button('signout', '', 'secondary signout', 'exit', 'aria-label="Sign out" title="Sign out"')}`}
     </div></header>
-  </aside><div class="page${inReadMode() ? ' account-view-read' : ''}" data-density="${compact ? 'compact' : 'comfortable'}" data-register="${ux.register}">
+  </aside><div class="page${inReadMode() ? ' account-view-read' : ''}" data-density="${compact ? 'compact' : 'comfortable'}" data-register="${ux.register}" data-dates="${ux.dates}">
     ${appToolsNotice}
     ${screen === 'detail' && result?.rows?.length && requestListReturn?.mode === screenOrigin
       ? `<div class="master-detail"><aside class="panel master-list" aria-label="Requests on this page"><h2>Requests on this page</h2>
@@ -397,19 +410,89 @@ function densityControl() {
   </fieldset>`;
 }
 
+// The finder uses only current navigation permissions and existing scoped reads.
+async function openWorkspaceFinder(trigger) {
+  const owner = person;
+  const revision = routeRevision;
+  const menu = trigger.closest('.account-menu');
+  const launcher = menu?.querySelector('summary') ?? trigger;
+  if (menu) menu.open = false;
+  if (hasUnsavedAppWork()) {
+    popupNotice('Finish or save your current changes before using Find.');
+    return;
+  }
+  const destinations = [...app.querySelectorAll('.nav button[data-action]')].map(node => ({
+    action: node.dataset.action, label: node.getAttribute('aria-label'),
+  }));
+  const scopes = destinations.filter(item => requestScreens.includes(item.action));
+  if (screen === 'requests' && canStartRequest()) destinations.push({ action:'new', label:'New request' }, { action:'drafts', label:'Private drafts' });
+  const choices = destinations.map(item => `<button type="submit" class="button secondary finder-item" value="${escape(item.action)}">${escape(item.label)}${icon('next')}</button>`).join('');
+  const choice = await optionDialog('Find and navigate', `<div class="finder-list">${scopes.length ? '<button type="submit" class="button primary" value="search">' + icon('search') + 'Search accessible requests</button>' : ''}
+    ${choices}</div><div class="actions option-dialog-footer">${button('dismiss-option-dialog','Close','secondary','close','autofocus')}</div>`, launcher, { compact: true, alert: false });
+  if (person !== owner || routeRevision !== revision || !choice) return;
+  if (choice.action !== 'search') {
+    const action = destinations.find(item => item.action === choice.action)?.action;
+    if (action) app.querySelector(`button[data-action="${action}"]`)?.click();
+    return;
+  }
+  const found = await optionDialog('Search requests', `<label class="field">PRF number, position or requester<input name="term" type="search" maxlength="80" required autofocus></label>
+    ${optionDialogFooter('search','Search','search',false,false)}`, launcher, { compact:true, alert:false,
+    save: async form => {
+      const term = form.elements.term.value.trim();
+      if (!term) throw new Error('Enter a search term.');
+      const hits = await Promise.allSettled(scopes.map(item => dashboard({ mode:item.action, id:owner.id,
+        branchIds:owner.branchIds, status:owner.agency ? 'all' : '', search:term, page:0, rowsPerPage:5 })));
+      return { term, hits };
+    } });
+  if (!found || person !== owner || routeRevision !== revision) return;
+  const available = new Map();
+  const { term, hits } = found.value;
+  const groups = hits.map((hit,index) => {
+    const scope = scopes[index];
+    if (hit.status !== 'fulfilled') return `<p class="muted small">${escape(scope.label)} could not be searched.</p>`;
+    const matches = hit.value.rows.map(row => {
+      const key = String(available.size);
+      available.set(key, { row, mode:scope.action });
+      return `<button type="submit" class="button secondary finder-item" value="${key}"><span><strong>${escape(row.form.position)}</strong><small>${escape(prfNumber(row))} · ${escape(statuses[row.status])}</small></span>${icon('next')}</button>`;
+    }).join('');
+    return `<section class="finder-group"><h3>${escape(scope.label)} · ${hit.value.total}</h3>${matches || '<p class="muted small">No matching requests.</p>'}
+      ${hit.value.total > 5 ? `<button type="submit" class="button secondary" value="all:${scope.action}">View all matches</button>` : ''}</section>`;
+  }).join('');
+  const selected = await optionDialog('Search results', `<div class="finder-list">${groups}</div><div class="actions option-dialog-footer">${button('dismiss-option-dialog','Close','secondary','close','autofocus')}</div>`, launcher, { sheet:true, alert:false });
+  if (!selected || person !== owner || routeRevision !== revision) return;
+  const entry = available.get(selected.action);
+  const mode = entry?.mode ?? scopes.find(item => 'all:' + item.action === selected.action)?.action;
+  if (!mode) return;
+  const nextRevision = routeRevision + 1;
+  await goList(mode, false, null, { mode, filter:owner.agency ? 'all' : '', search:term, scroll:0 });
+  if (entry && person === owner && screen === mode && routeRevision === nextRevision) {
+    requestListReturn = { mode, id:entry.row.id, page, filter, inboxStatus, search, sort:requestSort, scroll:window.scrollY };
+    await openRecord(entry.row.id, mode);
+  }
+}
+
 async function openSettings(trigger) {
   const menu = trigger.closest('.account-menu');
   const launcher = menu?.querySelector('summary') ?? trigger;
   if (menu) menu.open = false;
   const result = await optionDialog('Settings', `<div class="profile-settings">
     <p id="option-dialog-description">Personalize the portal on this browser.</p>
-    <h3 id="list-density-heading">List density</h3>${densityControl()}
-    ${preferenceSelect('theme', 'Appearance', { light: 'Light', dark: 'Dark', system: 'System' })}
-    ${preferenceSelect('register', 'Request list layout', { auto: 'Adaptive table / cards', cards: 'Cards on every screen' })}
-    ${preferenceSelect('editor', 'Request editor', { auto: 'Adaptive (guided on phones)', guided: 'Guided', full: 'Full form' })}
-    ${preferenceSelect('autosave', 'Private draft autosave', { off: 'Off — save manually', on: 'On — save changes automatically' })}
-    ${person.role === 'employee' && !inReadMode() ? `<label class="branch-check"><input type="checkbox" name="officer-auto-approval" ${person.officerAutoApprove ? 'checked' : ''}>
-      <span><strong>Auto-approve Recruitment Officer review</strong><small>Applies to branch-only PRFs that name you.</small></span></label>` : ''}</div>
+    <section class="settings-group" aria-labelledby="appearance-heading">
+      <h3 id="appearance-heading">${icon('sliders')} Display</h3>
+      ${preferenceSelect('theme', 'Appearance', { light: 'Light', dark: 'Dark', system: 'System' })}
+      <div class="settings-density"><h4 id="list-density-heading">List density</h4>${densityControl()}</div>
+      ${preferenceSelect('register', 'Request list layout', { auto: 'Adaptive table / cards', cards: 'Cards on every screen' })}
+    </section>
+    <section class="settings-group" aria-labelledby="workflow-heading">
+      <h3 id="workflow-heading">${icon('list')} Request preferences</h3>
+      ${preferenceSelect('editor', 'Request editor', { auto: 'Adaptive (guided on phones)', guided: 'Guided', full: 'Full form' })}
+      ${preferenceSelect('autosave', 'Private draft autosave', { off: 'Off — save manually', on: 'On — save changes automatically' })}
+      ${preferenceSelect('landing', 'Opening workspace', { auto: 'Automatic (approval first)', requests: 'My requests (if available)', transactions: 'Transactions (if available)' })}
+      ${preferenceSelect('dates', 'Desktop table dates', { all: 'Requested and needed dates', needed: 'Needed date only' })}
+      ${preferenceSelect('refresh', 'Request list auto-refresh', { on: 'On', off: 'Off' })}
+      ${person.role === 'employee' && !inReadMode() ? `<label class="branch-check setting-switch"><input type="checkbox" role="switch" name="officer-auto-approval" ${person.officerAutoApprove ? 'checked' : ''}>
+      <span><strong>Auto-approve Recruitment Officer review</strong><small>Applies to branch-only PRFs that name you.</small></span></label>` : ''}
+    </section></div>
     ${optionDialogFooter('apply', 'Apply', 'check')}`, launcher,
     { compact: true, alert: false, save: async form => {
       const settings = new FormData(form);
@@ -425,8 +508,9 @@ async function openSettings(trigger) {
   compact = preferences['list-density'] === 'compact';
   app.querySelector('.page').dataset.density = preferences['list-density'];
   saveViewPreference('prf-table-density', preferences['list-density']);
-  for (const key of ['theme', 'editor', 'autosave', 'register']) setPreference(key, preferences[key]);
+  for (const key of ['theme', 'editor', 'autosave', 'register', 'landing', 'dates', 'refresh']) setPreference(key, preferences[key]);
   app.querySelector('.page').dataset.register = ux.register;
+  app.querySelector('.page').dataset.dates = ux.dates;
 }
 
 function pagination() {
@@ -459,6 +543,7 @@ function listView() {
       ${!mine ? '' : button('drafts', 'Drafts', 'secondary', 'archive')
         + (canStartRequest() ? button('new', '<span class="new-request-label">New request</span>', 'primary new-request-launch', 'plus', 'aria-label="New request" title="New request"') : '')}</div>
     </div>
+    ${queue ? `<div class="queue-summary panel"><div><span>Awaiting your decision</span><strong data-queue-count role="status">–</strong></div>${button('notifications','Notifications','secondary','bell','aria-haspopup="dialog"')}</div>` : ''}
     ${mine ? `<dl class="stats" aria-label="Request summary">${groups.map((label, i) =>
       `<div class="stat"><dt>${label}</dt><dd id="count-${i}">–</dd></div>`).join('')}</dl>` : ''}
     <section class="panel register ${mine ? '' : 'register-inbox'}" aria-label="${requestListTitle()}">
@@ -477,6 +562,11 @@ function listView() {
         `<option value="${v}" ${v === filter ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
       </div>`}
       </header>
+      <div class="list-tools">
+        <label class="list-sort"><span>Sort</span><select id="request-sort" aria-label="Sort requests">${Object.entries(requestSorts).map(([value, item]) => `<option value="${value}" ${value === requestSort ? 'selected' : ''}>${item.label}</option>`).join('')}</select></label>
+        ${button('retry-list', 'Refresh', 'secondary', 'retry')}
+        <span class="muted small" id="list-refresh-state" role="status"></span>
+      </div>
       <p id="applied-request-filters" class="applied-request-filters muted small" hidden></p>
       <div id="request-list" aria-busy="true"><p class="sr-only" role="status">Loading requests…</p><div class="list-skeleton" aria-hidden="true"><span></span><span></span><span></span></div></div>
       ${pagination()}
@@ -511,7 +601,7 @@ function renderList() {
     <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">PRF number</th>
       <th scope="col" role="columnheader">Position / ${inbox ? 'requester' : 'assigned area'}</th>
       ${inbox ? '<th scope="col" role="columnheader">Branch</th>' : ''}
-      <th scope="col" role="columnheader">Date requested</th>
+      <th scope="col" role="columnheader" class="request-submitted">Date requested</th>
       <th scope="col" role="columnheader">Date needed</th><th scope="col" role="columnheader">Status</th>
       <th scope="col" role="columnheader" class="data-action">Action</th></tr></thead>
     <tbody role="rowgroup">${result.rows.map(r => `<tr class="request-row" role="row">
@@ -528,28 +618,39 @@ function renderList() {
     </tr>`).join('')}</tbody></table>`;
 }
 
-async function refreshList() {
+async function refreshList({ silent = false } = {}) {
   listController?.abort();
   const controller = listController = new AbortController();
   const revision = ++listRevision;
   const container = document.getElementById('request-list');
   container?.setAttribute('aria-busy', 'true');
   try {
-    const next = await dashboard({ mode: screen, id: person.id, branchIds: person.branchIds, status: filter, inboxStatus, search, page, rowsPerPage, signal: controller.signal });
+    const next = await dashboard({ mode: screen, id: person.id, branchIds: person.branchIds, status: filter, inboxStatus, search, page, rowsPerPage, sort: requestSort, signal: controller.signal });
     if (controller.signal.aborted || revision !== listRevision || !requestScreens.includes(screen)) return;
     if (!next.rows.length && page > 0 && next.total > 0) {
+      if (silent) return;
       page = Math.min(page - 1, Math.floor((next.total - 1) / rowsPerPage));
       return refreshList();
     }
     if (!next.total) page = 0;
+    const changed = JSON.stringify(result) !== JSON.stringify(next);
+    if (silent && (document.activeElement?.closest('.request-toolbar, .list-tools, #request-list, .pagination') || document.querySelector('dialog[open]'))) return;
     result = next;
-    if (screen === 'inbox' && person.approver && !search) {
+    const stamp = document.getElementById('list-refresh-state');
+    if (stamp) stamp.textContent = 'Updated ' + new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }).format(new Date());
+    if (screen === 'inbox' && person.approver && !search && !inboxStatus && !person.agency) {
       approvalCount = next.total;
+      approvalCountKnown = next.total != null;
       renderApprovalCount();
     }
-    renderList();
+    if (!silent || changed) renderList();
   } catch (err) {
     if (controller.signal.aborted || revision !== listRevision || !requestScreens.includes(screen)) return;
+    if (silent) {
+      const stamp = document.getElementById('list-refresh-state');
+      if (stamp) stamp.textContent = 'Refresh failed · retry';
+      return;
+    }
     const target = document.querySelector('#request-list');
     if (target) target.innerHTML = `<div class="empty">Unable to load requests. ${button('retry-list', 'Try again', 'secondary', 'retry')}</div>`;
     const footer = app.querySelector('.pagination');
@@ -586,19 +687,21 @@ function directoryPagination(kind, current, length, total, label) {
   </nav>`;
 }
 
-async function goList(mode = 'requests', restore = false, initial) {
+async function goList(mode = 'requests', restore = false, initial, overrideState) {
   if (person.superAdmin) return openAdmin();
   mode = allowedRequestList(mode);
   const revision = ++routeRevision;
   ++listRevision;
   clearTimeout(searchTimer);
+  rememberList();
   screen = mode;
-  const previous = restore && requestListReturn?.mode === mode ? requestListReturn : null;
+  const previous = overrideState ?? (restore && requestListReturn?.mode === mode ? requestListReturn : (!initial ? listMemory.get(mode) : null));
   requestListReturn = null;
   page = previous?.page ?? 0;
   filter = previous?.filter ?? (person.agency ? 'all' : '');
   inboxStatus = previous?.inboxStatus ?? '';
   search = previous?.search ?? '';
+  requestSort = previous?.sort ?? 'newest';
   detail = null;
   listView();
   if (!previous) {
@@ -612,9 +715,8 @@ async function goList(mode = 'requests', restore = false, initial) {
     document.getElementById('request-list')?.removeAttribute('aria-busy');
   } else await refreshList();
   if (previous && revision === routeRevision) {
-    window.scrollTo(0, previous.scroll);
-    const trigger = [...app.querySelectorAll('button[data-action]')].find(node =>
-      previous.id ? node.dataset.id === previous.id : node.dataset.action === 'new');
+    window.scrollTo(0, previous.scroll ?? 0);
+    const trigger = previous.id ? [...app.querySelectorAll('button[data-action=record]')].find(node => node.dataset.id === previous.id) : app.querySelector('h1');
     trigger?.focus({ preventScroll: true });
   }
 }
@@ -628,7 +730,7 @@ async function openApproverWorkspace() {
     queue = await dashboard({ mode: 'inbox', id: person.id, status: '', search: '', page: 0, rowsPerPage, signal: controller.signal });
   } catch { /* The inbox can retry through its regular loading state. */ }
   if (controller.signal.aborted || revision !== routeRevision) return;
-  if (queue) approvalCount = queue.total;
+  if (queue) { approvalCount = queue.total; approvalCountKnown = queue.total != null; }
   void refreshApprovalCount(true, queue?.total);
   return queue?.total === 0 ? goList('transactions') : goList('inbox', false, queue);
 }
@@ -1124,7 +1226,7 @@ async function openPrfRecords(period = 'all', value = '', offset = 0, message = 
         ${period !== 'all' ? button('delete-prf-period', 'Delete all matches', 'danger', 'close', 'aria-haspopup="dialog"') : ''}
       </div>` : ''}</header>
       ${rows.length ? `<table class="data-table prf-admin-table" role="table" aria-label="PRFs matching the filter"><thead role="rowgroup"><tr role="row">
-        <th scope="col" role="columnheader">Select</th><th scope="col" role="columnheader">Request</th><th scope="col" role="columnheader">Date requested</th><th scope="col" role="columnheader">Status</th>
+        <th scope="col" role="columnheader">Select</th><th scope="col" role="columnheader">Request</th><th scope="col" role="columnheader" class="request-submitted">Date requested</th><th scope="col" role="columnheader">Status</th>
       </tr></thead><tbody role="rowgroup">${rows.map(row => `<tr role="row">
         <td class="prf-record-check" role="cell"><label><input type="checkbox" name="prf-record" value="${escape(row.id)}" aria-label="Select ${escape(row.number ?? row.position)}"></label></td>
         <td class="prf-record-label" role="cell"><strong>${escape(row.position)}</strong><small>${escape(row.number ?? 'Not yet issued')} · ${escape(row.requester_name)}</small></td>
@@ -1996,11 +2098,13 @@ async function restartAccountView() {
   ++listRevision;
   clearTimeout(searchTimer);
   resetApprovalCount();
+  listMemory.clear();
   requestListReturn = profileReturn = optionOrigin = null;
   detail = edit = draft = null;
   result = pendingId = null;
   requestEditorOptions = {};
   person = accountUser = authenticatedUserId = null;
+  screen = 'loading';
   if (!printPreview.hidden) {
     printPreview.hidden = true;
     printPreview.querySelector('#print-root').replaceChildren();
@@ -2107,7 +2211,9 @@ async function start() {
     if (id && !currentAccountView() && /^[0-9a-f-]{36}$/i.test(id)) {
       void refreshApprovalCount();
       await openRecord(id, 'requests');
-    } else if (person.approver && !person.agency) await openApproverWorkspace();
+    } else if (ux.landing === 'requests' && showMyRequests()) await goList('requests');
+    else if (ux.landing === 'transactions' && person.approver && !person.agency) await goList('transactions');
+    else if (person.approver && !person.agency) await openApproverWorkspace();
     else await goList();
   } catch (err) {
     renderLogin(err.message, true);
@@ -2134,11 +2240,18 @@ app.addEventListener('change', async e => {
     document.getElementById('prf-selection-count').textContent = `${count} selected`;
     app.querySelector('[data-action="delete-prf-selected"]').disabled = count === 0;
   } else if (target.id === 'demo-role') {
+    listMemory.clear();
     setDemoRole(target.value);
     person = await context();
+    screen = 'loading';
     resetApprovalCount();
     if (person.approver) await openApproverWorkspace();
     else await goList();
+  } else if (target.id === 'request-sort' && Object.hasOwn(requestSorts, target.value)) {
+    requestSort = target.value;
+    page = 0;
+    clearTimeout(searchTimer);
+    await refreshList();
   } else if (target.id === 'filter' || target.id === 'inbox-status') {
     if (target.id === 'filter') filter = target.value;
     else inboxStatus = target.value;
@@ -2237,6 +2350,14 @@ app.addEventListener('input', e => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(refreshList, 220);
 });
+document.addEventListener('keydown', e => {
+  if (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey
+    && person && !busy && printPreview.hidden && !document.querySelector('dialog[open]')
+    && !e.target.matches('input,textarea,select,[contenteditable]')) {
+    const trigger = app.querySelector('[data-action="workspace-finder"]');
+    if (trigger) { e.preventDefault(); trigger.click(); }
+  }
+});
 app.addEventListener('keydown', e => {
   if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.matches('input,textarea,select,[contenteditable],button,[role="combobox"]') && !document.querySelector('dialog[open]')) {
     const searchField = app.querySelector('#search, #user-search');
@@ -2301,6 +2422,7 @@ app.addEventListener('click', async e => {
     if (!discard) return;
     adminDirty = false;
   }
+  if (requestScreens.includes(screen)) rememberList();
   if (action === 'workforce' || action === 'employee-history' || action.startsWith('workforce-')) {
     await handleWorkforceAction(target);
   } else if (action === 'account-picker') {
@@ -2339,11 +2461,12 @@ app.addEventListener('click', async e => {
     if (menu) menu.open = false;
     await refreshApprovalCount(true);
     const selected = await optionDialog('Notifications', `<div class="notification-list">
-      <button type="submit" value="inbox" class="button secondary">${icon('inbox')}Awaiting my decision · ${approvalCount}</button>
+      <button type="submit" value="inbox" class="button secondary">${icon('inbox')}Awaiting my decision · ${approvalCountKnown ? approvalCount : 'Unavailable'}</button>
       ${person.role === 'employee' ? `<button type="submit" value="transactions" class="button secondary">${icon('bell')}New agency requests · ${agencyUnreadCount}</button>` : ''}
       </div><div class="actions option-dialog-footer">${button('dismiss-option-dialog','Close','secondary','close','autofocus')}</div>`,
       menu?.querySelector('summary') ?? target, { compact: true, sheet: true, alert: false });
-    if (selected?.action) await goList(selected.action);
+    if (selected?.action === 'transactions') await goList('transactions', false, null, { mode: 'transactions', filter: 'tagged', scroll: 0 });
+    else if (selected?.action === 'inbox') await goList('inbox', false, null, { mode: 'inbox', scroll: 0 });
 
   } else if (['account-view-start', 'account-view-mode', 'account-view-stop'].includes(action)) {
     try {
@@ -2351,6 +2474,8 @@ app.addEventListener('click', async e => {
       else if (action === 'account-view-mode') await switchAccountViewMode(target);
       else if (action === 'account-view-stop') await stopAccountView(target);
     } catch (error) { popupNotice(error.message, true); }
+  } else if (action === 'workspace-finder') {
+    await openWorkspaceFinder(target);
   } else if (action === 'settings') {
     await openSettings(target);
   } else if (action === 'profile' && accountUser && !currentAccountView()) {
@@ -2360,7 +2485,7 @@ app.addEventListener('click', async e => {
       menu.querySelector('summary').focus();
       return;
     }
-    profileReturn = { mode: screen, id: detail?.row.id, page, filter, inboxStatus, search, scroll: window.scrollY };
+    profileReturn = { mode: screen, id: detail?.row.id, page, filter, inboxStatus, search, sort: requestSort, scroll: window.scrollY };
     openProfile();
   } else if (action === 'close-profile') {
     const previous = profileReturn;
@@ -2394,7 +2519,7 @@ app.addEventListener('click', async e => {
   } else if ((action === 'request-options' && (person?.superAdmin || person?.canManageOptions))
       || (action === 'new-branch' && person?.superAdmin)) {
     if (screen !== 'options') {
-      optionOrigin = { mode: screen, page, filter, inboxStatus, search, scroll: window.scrollY };
+      optionOrigin = { mode: screen, page, filter, inboxStatus, search, sort: requestSort, scroll: window.scrollY };
       optionKind = person.superAdmin ? 'branch' : 'position';
       if (screen === 'admin') {
         adminListPosition = window.scrollY;
@@ -2579,7 +2704,7 @@ app.addEventListener('click', async e => {
       markBusy(false);
     }
   } else if (action === 'new' && canStartRequest()) {
-    requestListReturn = { mode: screen, page, filter, inboxStatus, search, scroll: window.scrollY };
+    requestListReturn = { mode: screen, page, filter, inboxStatus, search, sort: requestSort, scroll: window.scrollY };
     screenOrigin = 'requests';
     fromDrafts = false;
     await startRequest();
@@ -2596,7 +2721,7 @@ app.addEventListener('click', async e => {
     if (requestListReturn) requestListReturn.id = id;
     await openRecord(id, screenOrigin);
   } else if (action === 'record') {
-    requestListReturn = { mode: screen, id, page, filter, inboxStatus, search, scroll: window.scrollY };
+    requestListReturn = { mode: screen, id, page, filter, inboxStatus, search, sort: requestSort, scroll: window.scrollY };
     await openRecord(id, screen);
   } else if (action === 'previous' || action === 'next') {
     const footer = target.closest('.pagination');
@@ -2633,8 +2758,10 @@ app.addEventListener('click', async e => {
     ++listRevision;
     clearTimeout(searchTimer);
     requestListReturn = null;
+    listMemory.clear();
     resetApprovalCount();
     person = null;
+    screen = 'loading';
     accountUser = null;
     authenticatedUserId = null;
     profileReturn = null;
@@ -3028,6 +3155,13 @@ window.addEventListener('scroll', syncScrollControls, { passive: true });
 window.addEventListener('resize', syncScrollControls);
 window.addEventListener('focus', () => { void refreshApprovalCount(); });
 setInterval(refreshApprovalCount, 45_000);
+setInterval(() => {
+  if (ux.refresh !== 'on' || document.hidden || busy || !person || !requestScreens.includes(screen)
+    || !printPreview.hidden || document.querySelector('dialog[open]') || app.querySelector('#request-list[aria-busy=true]')
+    || document.activeElement?.closest('.request-toolbar, .list-tools, #request-list, .pagination')) return;
+  void refreshList({ silent: true });
+  if (screen === 'requests') void refreshMyRequestSummary();
+}, 60_000);
 
 function hasUnsavedAppWork() {
   if ((screen === 'new' && requestDirty)

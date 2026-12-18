@@ -283,7 +283,15 @@ export async function myRequestSummary(signal) {
     rows.filter(row => ['returned', 'disapproved'].includes(row.status)).length];
 }
 
-export async function dashboard({ mode, id, status, search, page, branchIds = [], rowsPerPage = pageSize, inboxStatus = '', signal }) {
+export const requestSorts = Object.freeze({
+  newest: { label: 'Newest requested', column: 'submitted_at', ascending: false },
+  oldest: { label: 'Oldest requested', column: 'submitted_at', ascending: true },
+  number: { label: 'PRF number', column: 'number', ascending: true },
+  status: { label: 'Status', column: 'status', ascending: true },
+});
+
+export async function dashboard({ mode, id, status, search, page, branchIds = [], rowsPerPage = pageSize, inboxStatus = '', sort = 'newest', signal }) {
+  const order = Object.hasOwn(requestSorts, sort) ? requestSorts[sort] : requestSorts.newest;
   if (config.demo) {
     const demoId = demoPeople[demoRole].id;
     const assigned = r => [r.officer_id, r.supervisor_id, r.hrd_id].includes(demoId);
@@ -298,7 +306,11 @@ export async function dashboard({ mode, id, status, search, page, branchIds = []
       (s === 'closed' && ['returned', 'disapproved'].includes(r.status));
     const visible = candidates.filter(r => matches(r, status) && (!inboxStatus || r.status === inboxStatus) &&
       [r.number, r.form.position, r.form.area, r.requester_name].join(' ').toLowerCase().includes(search.toLowerCase()))
-      .sort((a, b) => b.submitted_at.localeCompare(a.submitted_at) || a.id.localeCompare(b.id));
+      .sort((a, b) => {
+        const left = a[order.column], right = b[order.column];
+        if (left == null || right == null) return (left == null ? 1 : 0) - (right == null ? 1 : 0) || a.id.localeCompare(b.id);
+        return String(left).localeCompare(String(right)) * (order.ascending ? 1 : -1) || a.id.localeCompare(b.id);
+      });
     return {
       rows: visible.slice(page * rowsPerPage, (page + 1) * rowsPerPage),
       total: visible.length,
@@ -325,7 +337,7 @@ export async function dashboard({ mode, id, status, search, page, branchIds = []
     return q;
   }
 
-  let request = query(status, search).order('submitted_at', { ascending: false }).order('id')
+  let request = query(status, search).order(order.column, { ascending: order.ascending, nullsFirst: false }).order('id')
     .range(page * rowsPerPage, (page + 1) * rowsPerPage - 1);
   if (signal) request = request.abortSignal(signal);
   const result = await request;

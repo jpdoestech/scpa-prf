@@ -172,12 +172,14 @@ export function enhanceSelects(root) {
       }
     }
 
-    function choose(index) {
+    function choose(index, fromPointer = false) {
       const option = matches[index];
       if (input.readOnly || !option) return;
       setValue(option.value);
-      const next = directory ? select.form?.querySelector('button[type=submit]') : clear;
-      next?.focus({ preventScroll: true });
+      // A tap dismisses the keyboard without highlighting a neighboring button.
+      // Keyboard selection stays on the chosen field; Tab reaches Clear.
+      if (fromPointer) input.blur();
+      else if (input.isConnected) input.focus({ preventScroll: true });
     }
 
     sync();
@@ -239,7 +241,7 @@ export function enhanceSelects(root) {
       const item = event.target.closest('[data-index]');
       if (item) {
         event.preventDefault();
-        choose(Number(item.dataset.index));
+        choose(Number(item.dataset.index), event.detail > 0);
       }
     });
     select.addEventListener('change', close);
