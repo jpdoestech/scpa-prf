@@ -1,4 +1,4 @@
-# SCPA PRF — mobile-first UI/UX standards
+# Strellas PRF — mobile-first UI/UX standards
 
 ## Product direction
 The Strellas Personnel Requisition Portal is a task-first enterprise workspace;
@@ -6,6 +6,19 @@ approximately 80% of users use mobile devices. Prefer a clean, original,
 green-accented interface over a desktop screen shrunk to fit. Use the self-hosted
 Manrope font, semantic surfaces, subtle borders, one clear action, consistent
 line icons, and no decorative clutter. Do not copy another proprietary UI.
+
+## Clean visual system
+- Use the Strellas green accent, neutral canvas, softly rounded surface groups,
+  restrained semantic borders, and a consistent title/label/value hierarchy.
+  Apply the shared tokens to every module; avoid one-off colors, shadows,
+  decorative badges or nested card outlines. Use original icons and layouts.
+- Group related preferences and list items into panels with subtle dividers;
+  use clear labels, visible selected values and generous touch targets.
+- Guided forms show the current step, total count and segmented progress.
+  Keep the guide sticky at the top during normal scrolling and reserve
+  scroll clearance for focused fields. Release stickiness on short viewports
+  and while the keyboard is open so the form remains usable. Preserve the
+  full-form alternative, existing validation, and draft/submit actions.
 
 ## Reusable patterns
 See [the UI/UX pattern catalog](ui-ux/PATTERNS.md) for implementation references.
