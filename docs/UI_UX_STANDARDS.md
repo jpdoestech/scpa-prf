@@ -128,3 +128,11 @@ layouts, user-selected appearance, and modern task assistance.
   to a workspace. Adding cross-module directory result search, arbitrary
   column/sort options, personalized notification delivery or server push must
   reuse authorization, use privacy-safe bounded queries, and carry dedicated QA.
+
+### Recommendation 10 — advanced workflow assistance
+
+- Extend Find to authorized client/agency accounts and employee/staffing directories using their existing scoped, paginated RPCs. Project only permitted display fields; directory hits open the filtered directory. Do not cache or persist search terms or results.
+- Allow optional branch, requested and needed dates to be hidden in wide adaptive tables only; preserve mobile card details and action/status columns. Extra sort keys must be allowlisted. List shortcuts and insights layout are browser preferences, not permissions.
+- Request insights must use exact server counts across the same authorized workspace, not the visible page. Disclose when counts are unavailable and that list filters do not apply.
+- Device alerts are opt-in per authenticated device, expire after 30 days and contain no employee, request, branch or approval information on the lock screen. Never subscribe while impersonating an account. Sign-out disables local subscription; server validates active session and current scope before each delivery. Do not make browser push a requirement for approvals.
+- A successful build is not a device acceptance test. Verify installed iOS, Android, desktop, shared device sign-out, denied permissions, account view and branch/department restricted staging accounts before enabling delivery in production. See SUPABASE-SETUP.md.
