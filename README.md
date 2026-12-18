@@ -111,3 +111,23 @@ The worker writes each event to a fixed row based on the event ID and retries fa
 ### Super Admin account view
 
 Open the account menu and select **Use another account**. Sessions start in **Read mode** and expire after 15 minutes. Switch to **Edit mode** to use the selected account's workflow permissions. Changes affect live records and follow the selected account's branch and role rules. The request timeline records that account, and the separate account-view audit records the Super Admin, selected account, mode and write operations. **Exit account view** returns to Super Admin. Credentials and personal profile controls stay outside account view.
+
+## Mobile-first v2 interface
+
+The portal retains the existing JavaScript, Supabase permissions, PRF workflow
+and paper templates. Settings allow Light/Dark/System appearance, list density,
+adaptive or always-card request lists, guided/full forms, and opt-in private
+draft autosave. Phone filters open in a bottom sheet; the desktop detail
+workspace can show the current authorized page beside the selected request.
+See [UI/UX standards](docs/UI_UX_STANDARDS.md) and the
+[reusable pattern catalog](docs/ui-ux/PATTERNS.md).
+
+To run the synthetic UI smoke audit (requires Python Playwright and Chromium):
+
+```sh
+PUBLIC_DEMO=true npm run build
+python tests/ui-audit.py
+```
+
+Set `CHROMIUM_PATH` to an installed Chromium executable as needed. Never run
+this test against a production build. See [audit scope](docs/ui-ux/AUDIT.md).
