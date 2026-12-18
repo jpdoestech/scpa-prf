@@ -11,6 +11,8 @@ rather than copying a screen wholesale.
 | Responsive records / cards | renderList, .request-table | One server data page, full mobile card and accessible desktop table |
 | Compact search and filtering | listView, search-select.js | No horizontal overflow, debounce, persistent list return state |
 | Guided and full form | setupRequestSteps, formView | Same form values and validation; step navigation and review |
+| Sticky guided progress | setupRequestSteps, .request-step-header | Visible step count and progress on scroll; static on keyboard/short viewport; no lost form values |
+| Grouped settings / clean surfaces | openSettings, styles.css | Original Strellas palette, related settings grouped, clear control labels, safe-area layout |
 | Private draft continuity | scheduleDraftSave, saveDraft, listDrafts | Opt-in autosave with optimistic version and visible failures |
 | Approval progress / decision | detailView, decision-form | Actual events and next actor; unchanged confirmation and validation |
 | Shared overlays | optionDialog, popupNotice, search-select.js | Native modal focus, keyboard-aware positioning, dismissible feedback |

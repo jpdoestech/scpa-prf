@@ -55,3 +55,18 @@ with emulated touch, keyboard selection and validation checks. The production
 build configuration was not used for tests. The previous 132 width checks and
 demo workflows also passed again. Real iOS keyboard/VoiceOver and authenticated
 admin/workforce screen verification remain device/staging acceptance checks.
+
+## Visual consistency and sticky guide follow-up
+
+Shared surface, field, heading, status and settings tokens applied across the
+application shell. Preferences grouped into Display and Request preferences;
+no changes to preference persistence or request/approval business rules.
+Guided progress displays the current step out of four, sticks at the top when
+scrolling, and releases on short or keyboard-open viewports.
+
+Production build passed; synthetic UI audit passed 132 responsive screen checks
+and guided progress/scroll/short-viewport assertions at 320, 390 and 430px,
+including step 4 and existing workflows. All 22 focus viewport/theme checks
+passed again. Visual review used local desktop and phone screenshots with demo
+data; physical iOS/Android, live authenticated roles and production deployment
+remain unverified.
