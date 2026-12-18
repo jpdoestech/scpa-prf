@@ -23,7 +23,7 @@ await db.exec(`create schema auth; create role anon; create role authenticated; 
 create table auth.users(id uuid primary key,email_confirmed_at timestamptz,banned_until timestamptz,raw_app_meta_data jsonb);
 create table auth.sessions(id uuid primary key,user_id uuid,not_after timestamptz);
 create table staff(id uuid primary key,active boolean,account_role text);
-create table requests(id uuid primary key,requester_id uuid,branch_id text,department_id text,status text,notified_officer_ids uuid[],read_officer_ids uuid[],supervisor_ids uuid[],hrd_ids uuid[]);
+create table requests(id uuid primary key,requester_id uuid,branch_id text,department_id text,status text,notified_officer_ids uuid[],read_officer_ids uuid[],officer_ids uuid[],supervisor_ids uuid[],hrd_ids uuid[]);
 create table request_events(id integer primary key,request_id uuid);
 create function prf_has_branch(uuid,text) returns boolean language sql as 'select $2 = ''a''';
 create function prf_has_department(uuid,text,text) returns boolean language sql as 'select $3 = ''d''';
@@ -35,7 +35,7 @@ assert.equal((await db.query("select has_table_privilege('authenticated','prf_pu
 assert.equal((await db.query("select has_function_privilege('authenticated','prf_push_claim()','execute') as allowed")).rows[0].allowed,false);
 await db.exec(`select prf_push_register('${owner}','${session}','https://fcm.googleapis.com/a','key','auth');`);
 await assert.rejects(db.exec(`select prf_push_register('${other}','${otherSession}','https://fcm.googleapis.com/a','key','auth');`));
-await db.exec(`insert into requests values ('${request}','${other}','b','d','supervisor','{}','{}',array['${owner}'::uuid],'{}'); insert into request_events values(1,'${request}');`);
+await db.exec(`insert into requests values ('${request}','${other}','b','d','supervisor','{}','{}','{}',array['${owner}'::uuid],'{}'); insert into request_events values(1,'${request}');`);
 let claim=(await db.query('select * from prf_push_claim()')).rows[0];
 assert.equal(claim.should_send,false);
 assert.equal((await db.query('select * from prf_push_claim()')).rows.length,0);
