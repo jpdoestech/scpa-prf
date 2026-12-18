@@ -1155,3 +1155,29 @@ html:has(.request-editor[data-guided=true]){scroll-padding-top:calc(var(--guide-
 }
 .keyboard-open .request-editor[data-guided=true] .request-step-toolbar{position:static}
 :root.keyboard-open:has(.request-editor[data-guided=true]){scroll-padding-top:1rem}
+
+/* Shared register controls and scoped finder. Keep all dates visible on cards;
+   optional columns are a desktop-table presentation preference only. */
+.list-tools{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .65rem;padding:.5rem .7rem}
+.list-sort{display:flex;align-items:center;gap:.45rem;min-width:0;color:var(--muted);font-size:.85rem}
+.list-sort select{max-width:100%;width:auto;min-width:0}
+.list-tools #list-refresh-state{margin-inline-start:auto;font-variant-numeric:tabular-nums}
+.queue-summary{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.85rem 1rem;margin-bottom:.75rem;color:var(--deep)}
+.queue-summary strong{font-size:1.6rem;font-variant-numeric:tabular-nums}
+.finder-list,.finder-group{display:grid;gap:.55rem;min-width:0}
+.finder-group{padding:.65rem 0;border-bottom:1px solid var(--line)}
+.finder-group:last-child{border-bottom:0}
+.finder-group h3{font-size:.9rem;color:var(--muted)}
+.finder-list .finder-item{justify-content:space-between;text-align:start;white-space:normal;min-width:0;min-height:44px}
+.finder-item span{display:grid;gap:.2rem;min-width:0;overflow-wrap:anywhere}
+.finder-item small{font-weight:400;color:var(--muted)}
+@media(min-width:820px){[data-dates=needed][data-register=auto] .request-table .request-submitted{display:none}}
+@media(max-width:819px){
+  .list-tools{padding:.3rem 0 .65rem;justify-content:space-between}
+  .list-sort{flex:1}
+  .list-sort select{width:100%}
+  .list-tools #list-refresh-state{flex:1 1 100%;text-align:end}
+}
+.queue-summary>div{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .8rem}
+.queue-summary .button{flex:none}
+@media(max-width:369px){.queue-summary{flex-wrap:wrap}.queue-summary .button{width:100%}}

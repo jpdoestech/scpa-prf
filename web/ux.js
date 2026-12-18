@@ -8,6 +8,9 @@ export const ux = {
   editor: read('editor', 'auto', ['auto', 'guided', 'full']),
   autosave: read('autosave', 'off', ['on', 'off']),
   register: read('register', 'auto', ['auto', 'cards']),
+  landing: read('landing', 'auto', ['auto', 'requests', 'transactions']),
+  dates: read('dates', 'all', ['all', 'needed']),
+  refresh: read('refresh', 'on', ['on', 'off']),
 };
 const scheme = matchMedia('(prefers-color-scheme: dark)');
 export function applyAppearance() {
