@@ -26,3 +26,11 @@ rather than copying a screen wholesale.
 | Live list refresh | refreshList, refresh preference | Manual refresh; opt-out background refresh; retains existing records on failure; focused controls protected |
 | User-selected landing | ux.landing, start | Approval-first default; fallback when chosen destination unavailable |
 | In-app approval notification center | refreshApprovalCount, notifications | Actual pending count, agency notification opens tagged transactions; not background push |
+
+## Scoped directory finder and personal workspace insights
+
+Find uses the current navigation's authorized modules and bounded existing directory RPCs. Results show permitted names/labels only and take users to a filtered directory or authorized PRF detail. List shortcuts, desktop column visibility, sort and insights layout are optional. Counts are exact for the current authorized workspace, independent of pagination and list filters. No private data is placed in preferences.
+
+## Optional device notifications
+
+Use a dedicated opt-in setting, generic lock-screen content, a clear unsupported/unconfigured state, and explicit disable. Never request permission on initial load. Device subscriptions expire, are bound to a verified active session and are not valid in account view. Server checks current permissions and sends no PRF payload. Keep all in-app notifications available independently.

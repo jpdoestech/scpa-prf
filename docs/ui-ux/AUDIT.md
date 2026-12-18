@@ -108,3 +108,7 @@ visibility versus complete mobile cards, guided progress, draft/submit,
 approval reason/confirmation and print preview. The demo cannot prove live
 PostgREST ordering or authenticated administration/employee/RLS behavior;
 staging and physical iOS/Android acceptance remain required.
+
+### Recommendation 10 follow-up (2026-12-19)
+
+Added permission-scoped directory finder, optional desktop columns and shortcuts, scoped workspace insights, and opt-in device notifications. Demo browser regression covers the new controls on 11 viewport sizes. Service-worker test verifies generic content and safe root navigation. Isolated PostgreSQL test exercises service-only table/RPC access, subscription ownership, branch/department restrictions, leasing and session removal. Live push delivery, Deno runtime, authenticated real-account directory and physical iOS/Android acceptance remain staging checks; no production migration or schedule was run from this audit.
