@@ -1,3 +1,4 @@
+import { ux, setPreference, preferenceSelect, setupRequestSteps } from './ux.js';
 import { accountViewCommand, currentAccountView, setAccountView } from './account-view.js';
 import {
   config, supabase, context, adminAccounts, dashboard, myRequestSummary, userPage, pendingApprovals, record, requestOptions, unreadAgencyRequests, markAgencyRequestRead, saveOfficerAutoApproval,
@@ -12,6 +13,7 @@ import { appToolsButton, appToolsNotice, startAppTools } from './pwa.js';
 
 const app = document.querySelector('#app');
 const paths = {
+  bell: '<path d="M18 8a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8m-8 11a2 2 0 0 0 4 0"/>',
   list: '<rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 9h6m-6 4h6m-6 4h4"/>',
   users: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m2-15a3 3 0 0 1 0 6m4 9v-2a6 6 0 0 0-3-5"/>',
   inbox: '<path d="M4 12 7 5h10l3 7v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 12h5l1 3h4l1-3h5"/>',
@@ -155,6 +157,8 @@ function renderApprovalCount() {
   const message = approvalCount === 1 ? '1 request awaiting your approval' : `${approvalCount} requests awaiting your approval`;
   const summary = document.getElementById('pending-approval-summary');
   const description = agencyUnreadCount ? `${message}. ${agencyUnreadCount} new agency requests.` : message;
+  const notification = document.querySelector('[data-action="notifications"]');
+  if (notification) notification.setAttribute('aria-label', 'Notifications: ' + description);
   if (summary.textContent === description) return;
   badge.hidden = !approvalCount;
   badge.textContent = approvalCount ? navigationCount(approvalCount) : '';
@@ -272,14 +276,14 @@ function renderFrame(content) {
   const approverNavigation = person.approver && !person.agency;
   const nav = (name, label, glyph, mobileLabel = label) => `<button data-action="${name}" aria-label="${label}" title="${label}" ${section === name ? 'aria-current="page"' : ''}
     ${name === 'inbox' && approverNavigation ? 'aria-describedby="pending-approval-summary"' : ''}><span class="nav-icon">${icon(glyph)}</span><span class="nav-label">${label}</span>
-    ${approverNavigation && section === name ? `<span class="nav-mobile-label">${mobileLabel}</span>` : ''}
+    <span class="nav-mobile-label">${mobileLabel}</span>
     ${name === 'inbox' && approverNavigation ? '<span id="pending-approval-count" class="pending-count" aria-hidden="true" hidden></span>' : ''}
     ${name === 'inbox' && person.role === 'employee' ? '<span id="pending-agency-count" class="pending-count agency-unread-count" aria-hidden="true" hidden></span>' : ''}
   </button>`;
   app.innerHTML = `<div class="frame"><aside class="sidebar">${appTitle}
     <nav class="nav${approverNavigation ? ' approver-nav' : ''}" aria-label="Main navigation">${showMyRequests() ? nav('requests', 'My requests', 'list', 'Requests') : ''}
       ${approverNavigation || person.agency ? nav('inbox', person.agency ? 'Requests' : 'Approval inbox', 'inbox', 'Inbox') : ''}
-      ${approverNavigation ? nav('transactions', 'Transactions', 'clock') : ''}
+      ${approverNavigation ? nav('transactions', 'Transactions', 'clock', 'History') : ''}
       ${person.superAdmin || person.canManageOptions || canManageAgencyUsers() ? nav('admin', 'Users', 'users') : ''}
       ${canAccessEmployees() ? nav('workforce', 'Employees', 'person') : ''}</nav>
     ${approverNavigation ? '<span id="pending-approval-summary" class="sr-only" role="status"></span>' : ''}
@@ -299,6 +303,7 @@ function renderFrame(content) {
           ${viewed ? `<p class="account-view-summary">${escape(viewedRoleName(person.role))} · ${mode}</p>`
             : button('profile', 'My account', 'secondary', 'person', screen === 'profile' ? 'aria-current="page"' : '')}
           ${person.superAdmin ? button('account-view-start', 'Use another account', 'secondary', 'users', 'aria-haspopup="dialog"') : ''}
+          ${person.approver ? button('notifications', 'Notifications', 'secondary', 'bell', 'aria-haspopup="dialog"') : ''}
           ${button('settings', 'Settings', 'secondary', 'sliders', 'aria-haspopup="dialog"')}
           ${appToolsButton}
           ${viewed ? button('account-view-stop', 'Exit account view', 'secondary', 'back', 'aria-haspopup="dialog"') : ''}
@@ -306,9 +311,12 @@ function renderFrame(content) {
       </details>
         ${button('signout', '', 'secondary signout', 'exit', 'aria-label="Sign out" title="Sign out"')}`}
     </div></header>
-  </aside><div class="page${inReadMode() ? ' account-view-read' : ''}" data-density="${compact ? 'compact' : 'comfortable'}">
+  </aside><div class="page${inReadMode() ? ' account-view-read' : ''}" data-density="${compact ? 'compact' : 'comfortable'}" data-register="${ux.register}">
     ${appToolsNotice}
-    ${content}
+    ${screen === 'detail' && result?.rows?.length && requestListReturn?.mode === screenOrigin
+      ? `<div class="master-detail"><aside class="panel master-list" aria-label="Requests on this page"><h2>Requests on this page</h2>
+        ${result.rows.map(row => button('split-record', `<span><strong>${escape(row.form.position)}</strong><small>${escape(prfNumber(row))} · ${escape(statuses[row.status])}</small></span>`, 'secondary master-record', 'list', `data-id="${escape(row.id)}" ${detail?.row.id === row.id ? 'aria-current="true"' : ''}`)).join('')}</aside><div class="master-content">${content}</div></div>`
+      : content}
   </div></div>`;
   syncScrollControls();
   renderApprovalCount();
@@ -394,8 +402,12 @@ async function openSettings(trigger) {
   const launcher = menu?.querySelector('summary') ?? trigger;
   if (menu) menu.open = false;
   const result = await optionDialog('Settings', `<div class="profile-settings">
-    <p id="option-dialog-description">Choose how closely list rows are spaced in this browser.</p>
+    <p id="option-dialog-description">Personalize the portal on this browser.</p>
     <h3 id="list-density-heading">List density</h3>${densityControl()}
+    ${preferenceSelect('theme', 'Appearance', { light: 'Light', dark: 'Dark', system: 'System' })}
+    ${preferenceSelect('register', 'Request list layout', { auto: 'Adaptive table / cards', cards: 'Cards on every screen' })}
+    ${preferenceSelect('editor', 'Request editor', { auto: 'Adaptive (guided on phones)', guided: 'Guided', full: 'Full form' })}
+    ${preferenceSelect('autosave', 'Private draft autosave', { off: 'Off — save manually', on: 'On — save changes automatically' })}
     ${person.role === 'employee' && !inReadMode() ? `<label class="branch-check"><input type="checkbox" name="officer-auto-approval" ${person.officerAutoApprove ? 'checked' : ''}>
       <span><strong>Auto-approve Recruitment Officer review</strong><small>Applies to branch-only PRFs that name you.</small></span></label>` : ''}</div>
     ${optionDialogFooter('apply', 'Apply', 'check')}`, launcher,
@@ -406,12 +418,15 @@ async function openSettings(trigger) {
         await saveOfficerAutoApproval(enabled);
         person.officerAutoApprove = enabled;
       }
-      return settings.get('list-density');
+      return Object.fromEntries(settings);
     } });
   if (!result) return;
-  compact = result.value === 'compact';
-  app.querySelector('.page').dataset.density = result.value;
-  saveViewPreference('prf-table-density', result.value);
+  const preferences = result.value;
+  compact = preferences['list-density'] === 'compact';
+  app.querySelector('.page').dataset.density = preferences['list-density'];
+  saveViewPreference('prf-table-density', preferences['list-density']);
+  for (const key of ['theme', 'editor', 'autosave', 'register']) setPreference(key, preferences[key]);
+  app.querySelector('.page').dataset.register = ux.register;
 }
 
 function pagination() {
@@ -462,7 +477,8 @@ function listView() {
         `<option value="${v}" ${v === filter ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
       </div>`}
       </header>
-      <div id="request-list"><p class="empty" role="status">Loading requests…</p></div>
+      <p id="applied-request-filters" class="applied-request-filters muted small" hidden></p>
+      <div id="request-list" aria-busy="true"><p class="sr-only" role="status">Loading requests…</p><div class="list-skeleton" aria-hidden="true"><span></span><span></span><span></span></div></div>
       ${pagination()}
     </section>`);
 }
@@ -470,6 +486,12 @@ function listView() {
 function renderList() {
   const target = document.querySelector('#request-list');
   if (!target || !result) return;
+  const applied = document.getElementById('applied-request-filters');
+  if (applied) {
+    const labels = [...app.querySelectorAll('#request-filters select')].filter(select => select.value && select.value !== 'all').map(select => select.selectedOptions[0]?.textContent.trim());
+    applied.textContent = labels.join(' · ');
+    applied.hidden = !labels.length;
+  }
   const footer = app.querySelector('.pagination');
   footer.hidden = false;
   const start = page * rowsPerPage;
@@ -495,7 +517,7 @@ function renderList() {
     <tbody role="rowgroup">${result.rows.map(r => `<tr class="request-row" role="row">
       <td class="record-number${r.number ? '' : ' record-number-pending'}" role="cell">${escape(prfNumber(r))}</td>
       <td class="request-identity" role="cell"><strong>${escape(r.form.position)}</strong>
-        <small>${escape(inbox ? r.requester_name : [r.form.area, r.department_name].filter(Boolean).join(' · '))}
+        <small>${escape(inbox ? r.requester_name : [r.form.area, r.department_name].filter(Boolean).join(' · '))}${r.form.headcount ? ` · ${escape(r.form.headcount)} personnel` : ''}
           ${inbox && r.branch_name ? `<span class="inbox-mobile-branch" aria-hidden="true">${escape([r.branch_name, r.department_name].filter(Boolean).join(' · '))}</span>` : ''}</small></td>
       ${inbox ? `<td class="inbox-branch" role="cell">${escape(r.branch_name || '—')}${r.department_name ? `<br><small>${escape(r.department_name)}</small>` : ''}</td>` : ''}
       <td class="request-submitted" role="cell"><span class="due-label" aria-hidden="true">Requested</span> ${escape(approvalTime(r.submitted_at, true))}</td>
@@ -587,6 +609,7 @@ async function goList(mode = 'requests', restore = false, initial) {
   if (initial) {
     result = initial;
     renderList();
+    document.getElementById('request-list')?.removeAttribute('aria-busy');
   } else await refreshList();
   if (previous && revision === routeRevision) {
     window.scrollTo(0, previous.scroll);
@@ -1282,7 +1305,7 @@ function formView(options) {
         ${input('salary', 'Proposed monthly / daily salary (optional)', 'text', 'maxlength="36" placeholder="e.g., ₱18,000 / month"')}
         ${input('allowance', 'Allowance (optional)', 'text', 'maxlength="40"')}
       </div></section>
-      <div class="actions request-editor-actions">${submitButton(submitLabel, editingPending ? 'check' : 'send')}
+      <div class="actions request-editor-actions"><span class="draft-feedback small muted" role="status"></span>${submitButton(submitLabel, editingPending ? 'check' : 'send')}
       ${edit ? '' : button('save-draft', 'Save draft', 'secondary', 'archive', 'data-mutation')}
       ${button('back', 'Cancel', 'secondary', 'close')}</div>
     </form>`);
@@ -1290,6 +1313,7 @@ function formView(options) {
   const form = document.getElementById('request-form');
   updateAssignmentRemarkPreview(form.elements.assignment_remarks);
   updateRequestRouting(form, values.department_id);
+  setupRequestSteps(form);
   window.scrollTo(0, 0);
   app.querySelector('h1').focus({ preventScroll: true });
 }
@@ -1425,6 +1449,11 @@ function detailView() {
       ${button('timeline-section', 'View timeline', 'secondary', 'clock')}
       ${person.agency ? '' : button('export', '<span class="detail-export-label">Print/Export PRF</span>', 'secondary detail-export', 'print', 'data-mutation aria-label="Print/Export PRF" title="Print/Export PRF"')}</div>
     </div>
+    <div class="approval-progress panel" aria-label="Approval progress">
+      <div class="approval-progress-top"><strong>Approval progress</strong>${badge(r.status)}</div>
+      <p class="small">${next ? `Next action: ${escape(next)}` : escape(statuses[r.status])}</p>
+      <ol>${events.filter(e => ['submitted','resubmitted','approved','auto_approved','approval_override','supervisor_review_skipped','returned','disapproved'].includes(e.action)).slice(-6).map(e => `<li>${icon(timelineIcons[e.action] ?? 'clock')}<span>${escape(eventTitle(e))}</span></li>`).join('')}</ol>
+    </div>
     <div class="detail-layout">
       <section class="panel request-panel" aria-labelledby="request-details-heading"><h2 id="request-details-heading">${icon('list')}Request details</h2>
         <div class="request-detail-groups">
@@ -1450,7 +1479,7 @@ function detailView() {
       ${decision || skipped ? `<section class="panel request-panel" aria-labelledby="request-review-heading"><h2 id="request-review-heading" tabindex="-1">${icon('check')}Review request</h2>
         <form id="decision-form" class="request-review-form">
           ${reviewChanges}
-          <label class="field">Decision<select name="decision" required>
+          <label class="field decision-select">Decision<select name="decision" required>
             <option value="">Choose a decision</option>
             ${decision ? '<option value="approve">Approve</option><option value="return">Return for correction</option><option value="disapprove">Disapprove</option>' : ''}
             ${officerSkip ? '<option value="approve_skip_supervisor">Approve and skip Recruitment Supervisor</option>' : ''}
@@ -1458,7 +1487,11 @@ function detailView() {
           </select></label>
           <label class="field">Comments<textarea name="note" aria-describedby="decision-help" maxlength="800" rows="2"></textarea></label>
           <small id="decision-help" class="muted" role="status" ${decision ? '' : 'hidden'}>${decision ? 'Enter a reason when returning or disapproving the request.' : ''}</small>
-          <div class="actions">${submitButton('Continue', 'next')}</div>
+          <div class="actions decision-actions">
+            ${decision ? button('choose-decision', 'Approve request', 'primary', 'check', 'data-id="approve" data-mutation') + button('choose-decision', 'Return for correction', 'secondary', 'back', 'data-id="return" data-mutation') + button('choose-decision', 'Disapprove', 'danger', 'close', 'data-id="disapprove" data-mutation') : ''}
+            ${officerSkip ? button('choose-decision', 'Approve and send to HRD', 'secondary', 'send', 'data-id="approve_skip_supervisor" data-mutation') : ''}
+            ${skipped ? button('choose-decision', 'Approve with override', 'secondary', 'check', 'data-id="override" data-mutation') : ''}
+            <button type="submit" class="sr-only" tabindex="-1" data-mutation>Continue</button></div>
         </form></section>` : ''}
       <section class="panel request-panel" aria-labelledby="request-timeline-heading"><h2 id="request-timeline-heading" tabindex="-1">${icon('clock')}Request timeline</h2>
       <div>${events.length ? `
@@ -2089,7 +2122,7 @@ function updateAssignmentCount(checklist) {
 
 app.addEventListener('change', async e => {
   const target = e.target;
-  if (target.form?.id === 'request-form') requestDirty = true;
+  if (target.form?.id === 'request-form') { requestDirty = true; scheduleDraftSave(target.form); }
   const checklist = target.closest('.assignment-checklist');
   if (checklist) {
     updateAssignmentCount(checklist);
@@ -2150,9 +2183,36 @@ app.addEventListener('change', async e => {
     help.hidden = !help.textContent;
   }
 });
+let autosaveTimer;
+function scheduleDraftSave(form) {
+  clearTimeout(autosaveTimer);
+  if (ux.autosave !== 'on' || edit || !canStartRequest() || currentAccountView()) return;
+  const id = pendingId, owner = person, revision = routeRevision;
+  autosaveTimer = setTimeout(async () => {
+    if (ux.autosave !== 'on' || !form.isConnected || screen !== 'new' || person !== owner || revision !== routeRevision || id !== pendingId || !requestDirty || busy || document.querySelector('dialog[open]')) return;
+    const feedback = form.querySelector('.draft-feedback');
+    const snapshot = JSON.stringify(requestFormValues(new FormData(form), form));
+    markBusy(true);
+    feedback.textContent = 'Saving draft…';
+    try {
+      const saved = await saveDraft({ id, form: JSON.parse(snapshot), version: draft?.version });
+      if (!form.isConnected || person !== owner || id !== pendingId) return;
+      draft = saved;
+      requestDirty = JSON.stringify(requestFormValues(new FormData(form), form)) !== snapshot;
+      feedback.textContent = requestDirty ? 'Changes pending' : 'Private draft saved';
+    } catch {
+      feedback.textContent = 'Autosave failed. Save draft manually.';
+    } finally {
+      markBusy(false);
+      if (form.isConnected && requestDirty && feedback.textContent === 'Changes pending') scheduleDraftSave(form);
+    }
+  }, 1800);
+}
+
 app.addEventListener('input', e => {
   if (e.target.form?.id === 'request-form' && !e.target.matches('.search-select input')) {
     requestDirty = true;
+    scheduleDraftSave(e.target.form);
     if (e.target.name === 'assignment_remarks') updateAssignmentRemarkPreview(e.target);
   }
   if (e.target.name === 'headcount' && e.target.form?.id === 'request-form' && !e.isComposing) {
@@ -2178,6 +2238,10 @@ app.addEventListener('input', e => {
   searchTimer = setTimeout(refreshList, 220);
 });
 app.addEventListener('keydown', e => {
+  if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.matches('input,textarea,select,[contenteditable],button,[role="combobox"]') && !document.querySelector('dialog[open]')) {
+    const searchField = app.querySelector('#search, #user-search');
+    if (searchField) { e.preventDefault(); searchField.focus(); }
+  }
   if (e.key === 'Escape') {
     const filterToggle = e.target.closest('.request-toolbar')?.querySelector('.filter-toggle[aria-expanded="true"]');
     if (filterToggle && filterToggle.getClientRects().length) {
@@ -2219,7 +2283,7 @@ app.addEventListener('click', async e => {
   const review = screen === 'detail' ? document.getElementById('decision-form') : null;
   const hasReviewChanges = review && (review.elements.decision.value || review.elements.note.value);
   const hasRequestChanges = (screen === 'new' && requestDirty) || hasReviewChanges;
-  if (hasRequestChanges && [...requestScreens, 'back', 'admin', 'profile', 'revise', 'workforce', 'drafts'].includes(action)) {
+  if (hasRequestChanges && [...requestScreens, 'back', 'admin', 'profile', 'revise', 'workforce', 'drafts', 'split-record', 'notifications'].includes(action)) {
     const title = hasReviewChanges ? 'Discard review changes?' : 'Discard request changes?';
     const discard = await optionDialog(title, `<p id="option-dialog-description">Your unsaved changes will be lost.</p>
       ${optionDialogFooter('discard', 'Discard changes', 'close', true)}`, launcher, { alert: true });
@@ -2246,8 +2310,41 @@ app.addEventListener('click', async e => {
     const heading = document.getElementById(id);
     heading?.closest('section').scrollIntoView({ block: 'start' });
     heading?.focus({ preventScroll: true });
+  } else if (action === 'choose-decision' && review) {
+    const select = review.elements.decision;
+    if (![...select.options].some(option => option.value === id)) return;
+    select.value = id;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    review.requestSubmit();
   } else if (action === 'request-filters') {
-    target.setAttribute('aria-expanded', String(target.getAttribute('aria-expanded') !== 'true'));
+    const filters = [...app.querySelectorAll('#request-filters select')];
+    const choices = filters.map(select => `<label class="field">${escape(select.getAttribute('aria-label'))}<select name="${select.id}">${[...select.options].map(option => `<option value="${escape(option.value)}" ${option.selected ? 'selected' : ''}>${escape(option.textContent)}</option>`).join('')}</select></label>`).join('');
+    target.setAttribute('aria-expanded', 'true');
+    const selected = await optionDialog('Request filters', `<div class="filter-sheet-fields">${choices}</div>${optionDialogFooter('apply', 'Apply filters', 'check')}`, target,
+      { sheet: true, compact: true, alert: false, save: form => Object.fromEntries(new FormData(form)) });
+    target.setAttribute('aria-expanded', 'false');
+    if (selected) {
+      for (const select of filters) {
+        select.value = selected.value[select.id];
+        syncTapSelect(select);
+      }
+      if ('filter' in selected.value) filter = selected.value.filter;
+      if ('inbox-status' in selected.value) inboxStatus = selected.value['inbox-status'];
+      page = 0;
+      clearTimeout(searchTimer);
+      await refreshList();
+    }
+  } else if (action === 'notifications' && person.approver) {
+    const menu = target.closest('.account-menu');
+    if (menu) menu.open = false;
+    await refreshApprovalCount(true);
+    const selected = await optionDialog('Notifications', `<div class="notification-list">
+      <button type="submit" value="inbox" class="button secondary">${icon('inbox')}Awaiting my decision · ${approvalCount}</button>
+      ${person.role === 'employee' ? `<button type="submit" value="transactions" class="button secondary">${icon('bell')}New agency requests · ${agencyUnreadCount}</button>` : ''}
+      </div><div class="actions option-dialog-footer">${button('dismiss-option-dialog','Close','secondary','close','autofocus')}</div>`,
+      menu?.querySelector('summary') ?? target, { compact: true, sheet: true, alert: false });
+    if (selected?.action) await goList(selected.action);
+
   } else if (['account-view-start', 'account-view-mode', 'account-view-stop'].includes(action)) {
     try {
       if (action === 'account-view-start' && person.superAdmin) await openAccountView(target);
@@ -2495,6 +2592,9 @@ app.addEventListener('click', async e => {
     if (screen === 'new' && edit) await openRecord(edit.id);
     else if (screen === 'new' && fromDrafts) await openDrafts();
     else await goList(screenOrigin, true);
+  } else if (action === 'split-record' && screen === 'detail' && result?.rows.some(row => row.id === id)) {
+    if (requestListReturn) requestListReturn.id = id;
+    await openRecord(id, screenOrigin);
   } else if (action === 'record') {
     requestListReturn = { mode: screen, id, page, filter, inboxStatus, search, scroll: window.scrollY };
     await openRecord(id, screen);
