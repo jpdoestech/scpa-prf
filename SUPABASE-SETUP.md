@@ -42,3 +42,13 @@ Future changes to Supabase migrations, functions, or function configuration push
 
 - User administration uses the [PRF provisioning migration](supabase/migrations/202611270003_prf_admin_provisioning.sql) and the `prf-admin` Edge Function. Grant access only to a verified Auth account through server-managed `app_metadata.prf_super_admin`. Never use editable user metadata for this grant. Record dashboard-applied migrations in the CLI ledger before the next `supabase db push`. [Supabase migration repair](https://supabase.com/docs/guides/deployment/database-migrations)
 - After provisioning, test all three sign-ins. Submit a labeled test request and exercise return, resubmission, and both approvals. Use a second test request for disapproval. Verify in-app status, permissions, and one-page printing in A4 and Letter. Check the transaction rows if Sheets sync is enabled. [Live app](https://strellas-prf.vercel.app/)
+
+## Optional device push notifications (staging first)
+
+The additive migration creates a service-only device table, and `prf-push` supplies verified-session registration and scheduled delivery. Existing in-app notifications and business workflows are unchanged. The feature stays unconfigured until the following steps are completed:
+
+1. Generate a VAPID key pair in a trusted admin environment (for example, with the pinned web-push library's generate-vapid-keys command). Store `PRF_PUSH_VAPID_PUBLIC`, `PRF_PUSH_VAPID_PRIVATE`, and `PRF_PUSH_VAPID_SUBJECT` (a valid mailto contact) in Edge Function secrets. Never commit the private key.
+2. Generate an independent random worker secret of at least 32 characters. Save as `PRF_PUSH_WORKER_SECRET` in Edge Function secrets and `prf_push_worker_secret` in Vault. Confirm `prf_project_url` exists in Vault.
+3. In a staging project with pg_cron and pg_net enabled, deploy the migration and function, then execute `supabase/push-schedule.sql`. Verify delivery, expiry, revoked access, provider failure and sign-out. Do not enable the production schedule until acceptance passes. Production deployment on main applies the migration/function but does not create the schedule.
+4. On a supported browser, sign in as a normal staff user and opt in under Account → Device notifications (on iOS, install the portal to Home Screen first). Subscriptions expire after 30 days; disable and enable again to renew. Up to five active devices per user; providers currently allowlisted: Apple, Google FCM, Mozilla. Non-supported browsers/providers retain normal in-app notifications.
+5. Rollback delivery by unscheduling `prf-push-delivery` and removing the worker secret. Disable device notifications independently from PRF functionality. Verify no private data is in push messages.
