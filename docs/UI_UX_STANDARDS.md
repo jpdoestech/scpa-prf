@@ -98,3 +98,33 @@ Check loading/empty/error, read-only and role restrictions, long pagination
 values, return focus, dark/light appearance, print and offline behavior. Record
 actual viewport, role, screen, result and untested cases. Commit descriptive
 changes, push only verified work, and report deployment separately.
+
+## Approved design direction (recommendations 1–10)
+Maintain mobile-first enterprise minimalism, role-based navigation and
+workspaces, adaptive request cards/registers, guided/full request creation,
+real approval progress, accessible decisions, responsive desktop/tablet
+layouts, user-selected appearance, and modern task assistance.
+
+- **Scoped finder / quick actions:** Ctrl/Cmd+K opens Find outside editors.
+  Destination actions come from current authorized navigation; request searches
+  use the existing scoped query for each authorized request list. Never query
+  unrestricted tables or cache results, and never bypass a dirty-form guard.
+  Search results are grouped and limited, with full search in the list.
+- **Register sorting and state:** apply allowlisted stable sort to the entire
+  authorized result set before pagination; keep the newest-first default.
+  Restore per-list filter/search/sort/page/scroll in memory during the current
+  account session. Clear state on sign-out, role change and account-view restart.
+  Do not persist search terms, record IDs or private data in browser preferences.
+- **Personalization:** optional landing workspace must be authorized and the
+  automatic approval-first default remains. Optional requested-date column
+  visibility applies only to wide adaptive tables; cards keep all details.
+- **Refresh / notifications:** show actual scoped counts, explicit manual refresh
+  and opt-out periodic refresh while the list is visible. Do not replace focused
+  controls or interfere with dialogs; retain results if background refresh fails.
+  Clicking agency notification must open the tagged transaction view. No native
+  push claims unless authenticated subscription ownership, server delivery,
+  permission, revocation, logout cleanup and device acceptance are verified.
+- **Future additions:** distinguish functional search of records from navigation
+  to a workspace. Adding cross-module directory result search, arbitrary
+  column/sort options, personalized notification delivery or server push must
+  reuse authorization, use privacy-safe bounded queries, and carry dedicated QA.
