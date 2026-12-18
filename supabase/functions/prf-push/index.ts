@@ -33,8 +33,8 @@ Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response(null,{headers});
   if (req.method !== 'POST') return response({error:'Method not allowed.'},405);
   const publicKey = env('PRF_PUSH_VAPID_PUBLIC'), privateKey = env('PRF_PUSH_VAPID_PRIVATE'), subject = env('PRF_PUSH_VAPID_SUBJECT');
-  const db = createClient(env('SUPABASE_URL'),env('SUPABASE_SERVICE_ROLE_KEY'),{auth:{persistSession:false,autoRefreshToken:false}});
   try {
+    const db = createClient(env('SUPABASE_URL'),env('SUPABASE_SERVICE_ROLE_KEY'),{auth:{persistSession:false,autoRefreshToken:false}});
     if (equalSecret(env('PRF_PUSH_WORKER_SECRET'), req.headers.get('x-prf-push-secret') ?? '')) {
       if (!publicKey || !privateKey || !subject) return response({error:'Push not configured.'},503);
       webpush.setVapidDetails(subject,publicKey,privateKey);
@@ -58,6 +58,7 @@ Deno.serve(async req => {
       return response({checked:data.length});
     }
     const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i,'');
+    if (!token) return response({error:'Sign in again.'},401);
     const {data:{user},error} = await db.auth.getUser(token);
     const session = sessionId(token);
     if (error || !user || !session) return response({error:'Sign in again.'},401);
@@ -67,7 +68,9 @@ Deno.serve(async req => {
     if (Number(req.headers.get('content-length') ?? 0)>8192) return response({error:'Invalid request.'},400);
     const raw = await req.text();
     if (raw.length>8192) return response({error:'Invalid request.'},400);
-    const body = JSON.parse(raw);
+    let body;
+    try { body = JSON.parse(raw); } catch { return response({error:'Invalid request.'},400); }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return response({error:'Invalid request.'},400);
     if (body.action==='config') return response({publicKey:publicKey && privateKey && subject && env('PRF_PUSH_WORKER_SECRET').length>=32?publicKey:null});
     if (!validEndpoint(body.endpoint)) return response({error:'Unsupported push provider.'},400);
     if (body.action==='disable') {
