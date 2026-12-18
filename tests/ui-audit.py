@@ -60,6 +60,21 @@ def main():
         page.set_viewport_size({"width":390,"height":844})
         page.locator("[data-action=new]").click()
         page.locator(".request-steps").wait_for()
+        guide = page.locator(".request-step-toolbar")
+        assert guide.locator(".step-count").inner_text() == "Step 1 of 4"
+        for width, height in [(320,568),(390,844),(430,932)]:
+            page.set_viewport_size({"width":width,"height":height})
+            page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+            assert guide.evaluate("el => getComputedStyle(el).position") == "sticky"
+            bounds = guide.bounding_box()
+            assert bounds["y"] >= -1 and bounds["y"] + bounds["height"] <= height, (width, bounds)
+        page.set_viewport_size({"width":844,"height":390})
+        assert guide.evaluate("el => getComputedStyle(el).position") == "static"
+        page.set_viewport_size({"width":390,"height":844})
+        page.evaluate("document.documentElement.classList.add('keyboard-open')")
+        assert guide.evaluate("el => getComputedStyle(el).position") == "static"
+        page.evaluate("document.documentElement.classList.remove('keyboard-open'); window.scrollTo(0,0)")
+        print("PASS guided progress stays visible while scrolling; releases for short/keyboard viewport")
         audit(page,"Guided request")
         page.set_viewport_size({"width":390,"height":844})
         page.locator(".step-next").click()
@@ -78,6 +93,7 @@ def main():
         select(page,"#request-form select[name=requisition]","new")
         page.locator(".step-next").click()
         assert page.locator("[aria-current=step]").inner_text() == "Review"
+        assert guide.locator(".step-count").inner_text() == "Step 4 of 4"
         assert "Sales Promodiser" in page.locator(".step-review-content").inner_text()
         assert "Monday to Friday" in page.locator(".step-review-content").inner_text()
         page.get_by_text("Private draft saved",exact=True).wait_for(timeout=10000)
