@@ -91,6 +91,7 @@ let workforceSearch = '';
 let employeePage = 0;
 let staffingPage = 0;
 let agencyUserPage = 0;
+let agencySearch = '';
 let printTools;
 const directoryPageSize = 25;
 let listController;
@@ -316,6 +317,8 @@ function renderFrame(content) {
             : button('profile', 'My account', 'secondary', 'person', screen === 'profile' ? 'aria-current="page"' : '')}
           ${person.superAdmin ? button('account-view-start', 'Use another account', 'secondary', 'users', 'aria-haspopup="dialog"') : ''}
           ${button('workspace-finder', 'Find requests and workspaces', 'secondary', 'search', 'aria-haspopup="dialog"')}
+          ${requestScreens.includes(screen) ? button('request-insights','Request insights','secondary','list','aria-haspopup="dialog"') : ''}
+          ${!viewed && !person.superAdmin && !person.agency ? button('push-settings','Device notifications','secondary','bell','aria-haspopup="dialog"') : ''}
           ${person.approver ? button('notifications', 'Notifications', 'secondary', 'bell', 'aria-haspopup="dialog"') : ''}
           ${button('settings', 'Settings', 'secondary', 'sliders', 'aria-haspopup="dialog"')}
           ${appToolsButton}
@@ -324,7 +327,7 @@ function renderFrame(content) {
       </details>
         ${button('signout', '', 'secondary signout', 'exit', 'aria-label="Sign out" title="Sign out"')}`}
     </div></header>
-  </aside><div class="page${inReadMode() ? ' account-view-read' : ''}" data-density="${compact ? 'compact' : 'comfortable'}" data-register="${ux.register}" data-dates="${ux.dates}">
+  </aside><div class="page${inReadMode() ? ' account-view-read' : ''}" data-density="${compact ? 'compact' : 'comfortable'}" data-register="${ux.register}" data-dates="${ux.dates}" data-branch-column="${ux.branchColumn}" data-needed-column="${ux.neededColumn}">
     ${appToolsNotice}
     ${screen === 'detail' && result?.rows?.length && requestListReturn?.mode === screenOrigin
       ? `<div class="master-detail"><aside class="panel master-list" aria-label="Requests on this page"><h2>Requests on this page</h2>
@@ -424,10 +427,15 @@ async function openWorkspaceFinder(trigger) {
   const destinations = [...app.querySelectorAll('.nav button[data-action]')].map(node => ({
     action: node.dataset.action, label: node.getAttribute('aria-label'),
   }));
-  const scopes = destinations.filter(item => requestScreens.includes(item.action));
+  const scopes = destinations.filter(item => requestScreens.includes(item.action)).map(item => ({...item, kind:'request'}));
+  if (!config.demo && destinations.some(item => item.action === 'admin')) {
+    if (owner.superAdmin || owner.canManageOptions || canManageScpaUsers()) scopes.push({action:'client', label:'Client users', kind:'user'});
+    if (canManageAgencyUsers() || canManageScpaUsers()) scopes.push({action:'agency', label:'Agency users', kind:'user'});
+  }
+  if (canAccessEmployees() && destinations.some(item => item.action === 'workforce')) scopes.push({action:'workforce', label:'Employees and staffing', kind:'employee'});
   if (screen === 'requests' && canStartRequest()) destinations.push({ action:'new', label:'New request' }, { action:'drafts', label:'Private drafts' });
   const choices = destinations.map(item => `<button type="submit" class="button secondary finder-item" value="${escape(item.action)}">${escape(item.label)}${icon('next')}</button>`).join('');
-  const choice = await optionDialog('Find and navigate', `<div class="finder-list">${scopes.length ? '<button type="submit" class="button primary" value="search">' + icon('search') + 'Search accessible requests</button>' : ''}
+  const choice = await optionDialog('Find and navigate', `<div class="finder-list">${scopes.length ? '<button type="submit" class="button primary" value="search">' + icon('search') + (scopes.some(scope=>scope.kind !== 'request') ? 'Search accessible records' : 'Search accessible requests') + '</button>' : ''}
     ${choices}</div><div class="actions option-dialog-footer">${button('dismiss-option-dialog','Close','secondary','close','autofocus')}</div>`, launcher, { compact: true, alert: false });
   if (person !== owner || routeRevision !== revision || !choice) return;
   if (choice.action !== 'search') {
@@ -435,13 +443,23 @@ async function openWorkspaceFinder(trigger) {
     if (action) app.querySelector(`button[data-action="${action}"]`)?.click();
     return;
   }
-  const found = await optionDialog('Search requests', `<label class="field">PRF number, position or requester<input name="term" type="search" maxlength="80" required autofocus></label>
+  const found = await optionDialog('Search records', `<label class="field">PRF number, name or position<input name="term" type="search" maxlength="80" required autofocus></label>
     ${optionDialogFooter('search','Search','search',false,false)}`, launcher, { compact:true, alert:false,
     save: async form => {
       const term = form.elements.term.value.trim();
       if (!term) throw new Error('Enter a search term.');
-      const hits = await Promise.allSettled(scopes.map(item => dashboard({ mode:item.action, id:owner.id,
-        branchIds:owner.branchIds, status:owner.agency ? 'all' : '', search:term, page:0, rowsPerPage:5 })));
+      const hits = await Promise.allSettled(scopes.map(async item => {
+        if (item.kind === 'user') {
+          const data = await userPage(item.action, term, '', 0, 5, new AbortController().signal);
+          return { rows: data.accounts.map(row => ({ id:row.id, title:row.name || 'Account', subtitle:row.branch || '' })), total:data.total };
+        }
+        if (item.kind === 'employee') {
+          const data = await workforcePage(term,0,0,5);
+          return { rows: [...data.employees.map(row=>({id:row.id,title:[row.first_name,row.middle_name,row.last_name].filter(Boolean).join(' ') || 'Employee',subtitle:'Employee directory'})),
+            ...data.requests.map(row=>({id:row.id,title:row.position,subtitle:'Staffing request'}))],total:data.employee_total+data.request_total };
+        }
+        return dashboard({ mode:item.action, id:owner.id, branchIds:owner.branchIds, status:owner.agency ? 'all' : '', search:term, page:0, rowsPerPage:5 });
+      }));
       return { term, hits };
     } });
   if (!found || person !== owner || routeRevision !== revision) return;
@@ -452,23 +470,91 @@ async function openWorkspaceFinder(trigger) {
     if (hit.status !== 'fulfilled') return `<p class="muted small">${escape(scope.label)} could not be searched.</p>`;
     const matches = hit.value.rows.map(row => {
       const key = String(available.size);
-      available.set(key, { row, mode:scope.action });
-      return `<button type="submit" class="button secondary finder-item" value="${key}"><span><strong>${escape(row.form.position)}</strong><small>${escape(prfNumber(row))} · ${escape(statuses[row.status])}</small></span>${icon('next')}</button>`;
+      available.set(key, { row, mode:scope.action, kind:scope.kind });
+      return `<button type="submit" class="button secondary finder-item" value="${key}"><span><strong>${escape(scope.kind === 'request' ? row.form.position : row.title)}</strong><small>${scope.kind === 'request' ? escape(prfNumber(row)) + ' · ' + escape(statuses[row.status]) : escape(row.subtitle)}</small></span>${icon('next')}</button>`;
     }).join('');
-    return `<section class="finder-group"><h3>${escape(scope.label)} · ${hit.value.total}</h3>${matches || '<p class="muted small">No matching requests.</p>'}
-      ${hit.value.total > 5 ? `<button type="submit" class="button secondary" value="all:${scope.action}">View all matches</button>` : ''}</section>`;
+    return `<section class="finder-group"><h3>${escape(scope.label)} · ${hit.value.total}</h3>${matches || '<p class="muted small">No matching records.</p>'}
+      ${hit.value.total > hit.value.rows.length ? `<button type="submit" class="button secondary" value="all:${scope.action}">View all matches</button>` : ''}</section>`;
   }).join('');
   const selected = await optionDialog('Search results', `<div class="finder-list">${groups}</div><div class="actions option-dialog-footer">${button('dismiss-option-dialog','Close','secondary','close','autofocus')}</div>`, launcher, { sheet:true, alert:false });
   if (!selected || person !== owner || routeRevision !== revision) return;
   const entry = available.get(selected.action);
   const mode = entry?.mode ?? scopes.find(item => 'all:' + item.action === selected.action)?.action;
   if (!mode) return;
+  if (mode === 'client') {
+    adminSearch = term; adminRole = ''; clientUserPage = 0;
+    agencyAccountOrigin = false; await openClientUsers(); return;
+  }
+  if (mode === 'agency') { agencySearch = term; agencyUserPage = 0; await openAgencyUsers(); return; }
+  if (mode === 'workforce') { workforceSearch = term; employeePage = staffingPage = 0; await openWorkforce(); return; }
   const nextRevision = routeRevision + 1;
   await goList(mode, false, null, { mode, filter:owner.agency ? 'all' : '', search:term, scroll:0 });
   if (entry && person === owner && screen === mode && routeRevision === nextRevision) {
     requestListReturn = { mode, id:entry.row.id, page, filter, inboxStatus, search, sort:requestSort, scroll:window.scrollY };
     await openRecord(entry.row.id, mode);
   }
+}
+
+async function pushCommand(body) {
+  const result = await supabase.functions.invoke('prf-push', { body });
+  if (result.error) {
+    const detail = await result.error.context?.json?.().catch(() => null);
+    throw new Error(detail?.error || 'Device notifications are temporarily unavailable.');
+  }
+  return result.data;
+}
+
+async function disableLocalPush() {
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    const subscription = await registration?.pushManager?.getSubscription();
+    if (!subscription) return;
+    try {
+      await Promise.race([pushCommand({action:'disable',endpoint:subscription.endpoint}), new Promise(resolve=>setTimeout(resolve,1500))]);
+    } catch { /* Sign-out must remain available offline. */ }
+    await subscription.unsubscribe();
+  } catch { /* Expired sessions and subscriptions are removed server-side. */ }
+}
+
+async function openPushSettings(trigger) {
+  if (config.demo || currentAccountView() || person.superAdmin || person.agency) return;
+  const owner = person, revision = routeRevision;
+  const menu = trigger.closest('.account-menu'), launcher = menu?.querySelector('summary') ?? trigger;
+  if (menu) menu.open = false;
+  const close = message => optionDialog('Device notifications', '<p id="option-dialog-description">'+escape(message)+'</p><div class="actions option-dialog-footer">'+button('dismiss-option-dialog','Close','secondary','close','autofocus')+'</div>',launcher,{compact:true,alert:false});
+  let registration, subscription, status, settings;
+  try {
+    if (!window.isSecureContext || !('PushManager' in window) || !('Notification' in window)) return close('Notifications require a supported browser and secure connection. On iPhone or iPad, install the portal to your Home Screen first.');
+    registration = await navigator.serviceWorker.getRegistration();
+    if (!registration?.active) return close('Install or reload the portal before enabling device notifications.');
+    subscription = await registration.pushManager.getSubscription();
+    settings = await pushCommand({action:'config'});
+    status = subscription ? await pushCommand({action:'status',endpoint:subscription.endpoint}) : {enabled:false};
+  } catch (error) { return close(error.message); }
+  if (person !== owner || revision !== routeRevision) return;
+  if (!subscription && !settings.publicKey) return close('Device notifications have not been configured by your administrator.');
+  if (!subscription && Notification.permission === 'denied') return close('Notifications are blocked. Allow them in your browser or device settings, then try again.');
+  const message = status.enabled ? 'Enabled on this device until '+new Date(status.expiresAt).toLocaleDateString()+'. Disable and enable again to renew.'
+    : subscription ? 'An inactive or expired subscription exists. Remove it before enabling notifications again.'
+    : 'Receive a generic alert for eligible PRF updates even when the portal is closed. Request details stay inside the signed-in portal. Alerts expire after 30 days.';
+  const selected = await optionDialog('Device notifications', '<p id="option-dialog-description">'+escape(message)+'</p>'+optionDialogFooter(subscription?'disable':'enable',subscription?'Disable':'Enable','bell'),launcher,{compact:true,alert:false,save:async()=>{
+    if (person !== owner || currentAccountView()) throw new Error('Account changed. Try again.');
+    if (subscription) {
+      try { await pushCommand({action:'disable',endpoint:subscription.endpoint}); }
+      finally { await subscription.unsubscribe(); }
+      return 'Disabled on this device.';
+    }
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') throw new Error('Notification permission was not granted.');
+    const raw = atob(settings.publicKey.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(settings.publicKey.length/4)*4,'='));
+    const created = await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(raw,c=>c.charCodeAt(0))});
+    try {
+      const {endpoint,keys} = created.toJSON();
+      await pushCommand({action:'enable',endpoint,p256dh:keys.p256dh,auth:keys.auth});
+    } catch (error) { await created.unsubscribe().catch(()=>{}); throw error; }
+    return 'Device notifications enabled.';
+  }});
+  if (selected) popupNotice(selected.value);
 }
 
 async function openSettings(trigger) {
@@ -488,7 +574,11 @@ async function openSettings(trigger) {
       ${preferenceSelect('editor', 'Request editor', { auto: 'Adaptive (guided on phones)', guided: 'Guided', full: 'Full form' })}
       ${preferenceSelect('autosave', 'Private draft autosave', { off: 'Off — save manually', on: 'On — save changes automatically' })}
       ${preferenceSelect('landing', 'Opening workspace', { auto: 'Automatic (approval first)', requests: 'My requests (if available)', transactions: 'Transactions (if available)' })}
-      ${preferenceSelect('dates', 'Desktop table dates', { all: 'Requested and needed dates', needed: 'Needed date only' })}
+      ${preferenceSelect('dates', 'Desktop requested date', { all: 'Show', needed: 'Hide' })}
+      ${preferenceSelect('neededColumn', 'Desktop needed date', { show:'Show', hide:'Hide' })}
+      ${preferenceSelect('branchColumn', 'Desktop branch column', { show:'Show', hide:'Hide' })}
+      ${preferenceSelect('quick', 'Quick action on request lists', { find:'Find and insights', insights:'Insights only', off:'Off' })}
+      ${preferenceSelect('insights', 'Insights display', { status:'Status breakdown', overview:'Totals only' })}
       ${preferenceSelect('refresh', 'Request list auto-refresh', { on: 'On', off: 'Off' })}
       ${person.role === 'employee' && !inReadMode() ? `<label class="branch-check setting-switch"><input type="checkbox" role="switch" name="officer-auto-approval" ${person.officerAutoApprove ? 'checked' : ''}>
       <span><strong>Auto-approve Recruitment Officer review</strong><small>Applies to branch-only PRFs that name you.</small></span></label>` : ''}
@@ -508,9 +598,13 @@ async function openSettings(trigger) {
   compact = preferences['list-density'] === 'compact';
   app.querySelector('.page').dataset.density = preferences['list-density'];
   saveViewPreference('prf-table-density', preferences['list-density']);
-  for (const key of ['theme', 'editor', 'autosave', 'register', 'landing', 'dates', 'refresh']) setPreference(key, preferences[key]);
+  for (const key of ['theme', 'editor', 'autosave', 'register', 'landing', 'dates', 'refresh', 'neededColumn', 'branchColumn', 'quick', 'insights']) setPreference(key, preferences[key]);
   app.querySelector('.page').dataset.register = ux.register;
   app.querySelector('.page').dataset.dates = ux.dates;
+  app.querySelector('.page').dataset.neededColumn = ux.neededColumn;
+  app.querySelector('.page').dataset.branchColumn = ux.branchColumn;
+  const quick = app.querySelector('.quick-action');
+  if (quick) quick.innerHTML = quickAction();
 }
 
 function pagination() {
@@ -532,6 +626,25 @@ const requestListTitle = () => person.agency ? 'Requests'
   : { inbox: 'Approval inbox', transactions: 'Request transactions', requests: 'My requests' }[screen];
 const requestBackLabel = origin => origin === 'inbox' && !person.agency ? 'Back to approval inbox'
   : origin === 'transactions' ? 'Back to transactions' : 'Back to requests';
+
+function quickAction() {
+  return (ux.quick === 'find' ? button('quick-find','Find','secondary','search','aria-haspopup="dialog"') : '')
+    + (ux.quick !== 'off' ? button('request-insights','Insights','secondary','list','aria-haspopup="dialog"') : '');
+}
+
+async function openRequestInsights(trigger) {
+  const owner = person, revision = routeRevision, mode = screen;
+  if (!requestScreens.includes(mode)) return;
+  const states = ['officer','supervisor','hrd','approved','returned','disapproved'];
+  const scope = { mode, id:owner.id, branchIds:owner.branchIds, status:owner.agency ? 'all' : '', search:'', page:0, rowsPerPage:1 };
+  const data = await Promise.allSettled([dashboard(scope), ...states.map(inboxStatus=>dashboard({...scope,inboxStatus}))]);
+  if (person !== owner || revision !== routeRevision) return;
+  const count = index => data[index].status === 'fulfilled' ? data[index].value.total : null;
+  const total = count(0);
+  const content = `<div class="insights-summary"><p class="muted small">All accessible requests in this workspace, without list filters.</p><div class="insights-total"><span>Total</span><strong>${total ?? 'Unavailable'}</strong></div>
+    ${ux.insights === 'status' ? states.map((status,index)=>{const value=count(index+1);return `<div class="insight-row"><span>${escape(statuses[status])}</span><strong>${value ?? '–'}</strong>${value !== null && total ? `<meter min="0" max="${Math.max(total,value)}" value="${value}" aria-label="${escape(statuses[status])}"></meter>` : ''}</div>`;}).join('') : ''}</div>`;
+  await optionDialog('Request insights', content + `<div class="actions option-dialog-footer">${button('dismiss-option-dialog','Close','secondary','close','autofocus')}</div>`, trigger,{compact:true,alert:false});
+}
 
 function listView() {
   const mine = screen === 'requests';
@@ -565,6 +678,8 @@ function listView() {
       <div class="list-tools">
         <label class="list-sort"><span>Sort</span><select id="request-sort" aria-label="Sort requests">${Object.entries(requestSorts).map(([value, item]) => `<option value="${value}" ${value === requestSort ? 'selected' : ''}>${item.label}</option>`).join('')}</select></label>
         ${button('retry-list', 'Refresh', 'secondary', 'retry')}
+        <span class="quick-action">${quickAction()}</span>
+
         <span class="muted small" id="list-refresh-state" role="status"></span>
       </div>
       <p id="applied-request-filters" class="applied-request-filters muted small" hidden></p>
@@ -600,9 +715,9 @@ function renderList() {
   target.innerHTML = `<table class="data-table request-table${inbox ? ' inbox-table' : ''}" role="table" aria-label="${requestListTitle()}">
     <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">PRF number</th>
       <th scope="col" role="columnheader">Position / ${inbox ? 'requester' : 'assigned area'}</th>
-      ${inbox ? '<th scope="col" role="columnheader">Branch</th>' : ''}
+      ${inbox ? '<th scope="col" role="columnheader" class="inbox-branch">Branch</th>' : ''}
       <th scope="col" role="columnheader" class="request-submitted">Date requested</th>
-      <th scope="col" role="columnheader">Date needed</th><th scope="col" role="columnheader">Status</th>
+      <th scope="col" role="columnheader" class="due">Date needed</th><th scope="col" role="columnheader">Status</th>
       <th scope="col" role="columnheader" class="data-action">Action</th></tr></thead>
     <tbody role="rowgroup">${result.rows.map(r => `<tr class="request-row" role="row">
       <td class="record-number${r.number ? '' : ' record-number-pending'}" role="cell">${escape(prfNumber(r))}</td>
@@ -2025,7 +2140,7 @@ async function openAgencyUsers({ focusTab = false, savedId, message = '' } = {})
     userPageController?.abort();
     const controller = userPageController = new AbortController();
     const [directory, workforce] = await Promise.all([
-      userPage('agency', '', '', agencyUserPage * directoryPageSize, directoryPageSize, controller.signal),
+      userPage('agency', agencySearch, '', agencyUserPage * directoryPageSize, directoryPageSize, controller.signal),
       loadWorkforceControls(),
     ]);
     if (controller.signal.aborted || revision !== routeRevision) return;
@@ -2035,7 +2150,7 @@ async function openAgencyUsers({ focusTab = false, savedId, message = '' } = {})
     }
     const accounts = directory.accounts.map(account => ({ ...account, branches: account.branch_ids }));
     agencyAccountsDirectory = { branches: directory.branches, accounts: accounts.filter(account => !account.requester) };
-    panel.innerHTML = workforce.accounts({ ...agencyAccountsDirectory, accounts }, {
+    panel.innerHTML = `<form id="agency-user-search" class="panel panel-content agency-search-form"><label class="field">Search agency users<input type="search" name="term" maxlength="100" value="${escape(agencySearch)}"></label><button type="submit" class="button secondary">${icon('search')}Search</button></form>` + workforce.accounts({ ...agencyAccountsDirectory, accounts }, {
       addAgencyAccount: canManageAgencyUsers(), addRequester: person.superAdmin,
       pagination: directoryPagination('agency', agencyUserPage, accounts.length, directory.total, 'Agency users pagination'),
     });
@@ -2114,7 +2229,7 @@ async function restartAccountView() {
   fromDrafts = requestDirty = adminDirty = agencyAccountOrigin = false;
   managedAccounts = [];
   adminDirectory = workforceData = workforceRequest = agencyAccountsDirectory = null;
-  adminSearch = adminRole = adminLauncher = workforceSearch = '';
+  adminSearch = adminRole = adminLauncher = workforceSearch = agencySearch = '';
   clientUserPage = agencyUserPage = employeePage = staffingPage = 0;
   adminListPosition = 0;
   setProfilePhoto(null);
@@ -2322,6 +2437,13 @@ function scheduleDraftSave(form) {
   }, 1800);
 }
 
+app.addEventListener('submit', e => {
+  if (e.target.id !== 'agency-user-search') return;
+  e.preventDefault();
+  if (!busy && (canManageAgencyUsers() || canManageScpaUsers())) {
+    agencySearch = e.target.elements.term.value.trim(); agencyUserPage=0; void openAgencyUsers();
+  }
+});
 app.addEventListener('input', e => {
   if (e.target.form?.id === 'request-form' && !e.target.matches('.search-select input')) {
     requestDirty = true;
@@ -2474,7 +2596,13 @@ app.addEventListener('click', async e => {
       else if (action === 'account-view-mode') await switchAccountViewMode(target);
       else if (action === 'account-view-stop') await stopAccountView(target);
     } catch (error) { popupNotice(error.message, true); }
-  } else if (action === 'workspace-finder') {
+  } else if (action === 'push-settings') {
+    await openPushSettings(target);
+  } else if (action === 'request-insights') {
+    const menu = target.closest('.account-menu');
+    if (menu) menu.open = false;
+    await openRequestInsights(menu?.querySelector('summary') ?? target);
+  } else if (['workspace-finder','quick-find'].includes(action)) {
     await openWorkspaceFinder(target);
   } else if (action === 'settings') {
     await openSettings(target);
@@ -2747,6 +2875,7 @@ app.addEventListener('click', async e => {
         clearTimeout(accountViewTimer);
         setAccountView(null);
       }
+      await disableLocalPush();
       const { error } = await supabase.auth.signOut({ scope: 'local' });
       if (error) throw error;
     });
@@ -2772,6 +2901,7 @@ app.addEventListener('click', async e => {
     workforceSearch = '';
     adminDirectory = null;
     adminSearch = '';
+    agencySearch = '';
     clientUserPage = agencyUserPage = employeePage = staffingPage = 0;
     adminRole = '';
     adminListPosition = 0;
@@ -2977,6 +3107,7 @@ app.addEventListener('submit', async event => {
   event.preventDefault();
   if (busy) return;
   const form = event.target;
+  if (form.id === 'agency-user-search') return;
   if (inReadMode() || (currentAccountView() && form.id.startsWith('profile-'))) return;
   const formData = new FormData(form);
   const values = requestFormValues(formData, form);

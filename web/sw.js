@@ -64,3 +64,21 @@ self.addEventListener('fetch', event => {
     event.respondWith(publicScript(request));
   }
 });
+
+
+// Push payloads are deliberately ignored: lock-screen alerts never expose PRF data.
+self.addEventListener('push', event => {
+  event.waitUntil(self.registration.showNotification('Strellas PRF', {
+    body: 'You may have a request update. Open the portal to review it.',
+    tag: 'prf-update',
+  }));
+});
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    const existing = windows.find(client => new URL(client.url).origin === self.location.origin);
+    if (existing) await existing.focus();
+    else await self.clients.openWindow('/');
+  })());
+});
