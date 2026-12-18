@@ -522,33 +522,45 @@ async function openPushSettings(trigger) {
   const menu = trigger.closest('.account-menu'), launcher = menu?.querySelector('summary') ?? trigger;
   if (menu) menu.open = false;
   const close = message => optionDialog('Device notifications', '<p id="option-dialog-description">'+escape(message)+'</p><div class="actions option-dialog-footer">'+button('dismiss-option-dialog','Close','secondary','close','autofocus')+'</div>',launcher,{compact:true,alert:false});
-  let registration, subscription, status, settings;
+  let registration, subscription, status, settings, serverUnavailable = false;
   try {
     if (!window.isSecureContext || !('PushManager' in window) || !('Notification' in window)) return close('Notifications require a supported browser and secure connection. On iPhone or iPad, install the portal to your Home Screen first.');
     registration = await navigator.serviceWorker.getRegistration();
     if (!registration?.active) return close('Install or reload the portal before enabling device notifications.');
     subscription = await registration.pushManager.getSubscription();
+  } catch (error) { return close(error.message); }
+  try {
     settings = await pushCommand({action:'config'});
     status = subscription ? await pushCommand({action:'status',endpoint:subscription.endpoint}) : {enabled:false};
-  } catch (error) { return close(error.message); }
+  } catch (error) {
+    if (!subscription) return close(error.message);
+    serverUnavailable = true;
+  }
   if (person !== owner || revision !== routeRevision) return;
   if (!subscription && !settings.publicKey) return close('Device notifications have not been configured by your administrator.');
   if (!subscription && Notification.permission === 'denied') return close('Notifications are blocked. Allow them in your browser or device settings, then try again.');
-  const message = status.enabled ? 'Enabled on this device until '+new Date(status.expiresAt).toLocaleDateString()+'. Disable and enable again to renew.'
+  const message = serverUnavailable ? 'Server status is unavailable. You can still disable notifications on this device.'
+    : status.enabled ? 'Enabled on this device until '+new Date(status.expiresAt).toLocaleDateString()+'. Disable and enable again to renew.'
     : subscription ? 'An inactive or expired subscription exists. Remove it before enabling notifications again.'
     : 'Receive a generic alert for eligible PRF updates even when the portal is closed. Request details stay inside the signed-in portal. Alerts expire after 30 days.';
   const selected = await optionDialog('Device notifications', '<p id="option-dialog-description">'+escape(message)+'</p>'+optionDialogFooter(subscription?'disable':'enable',subscription?'Disable':'Enable','bell'),launcher,{compact:true,alert:false,save:async()=>{
-    if (person !== owner || currentAccountView()) throw new Error('Account changed. Try again.');
+    if (person !== owner || routeRevision !== revision || currentAccountView()) throw new Error('Account changed. Try again.');
     if (subscription) {
-      try { await pushCommand({action:'disable',endpoint:subscription.endpoint}); }
-      finally { await subscription.unsubscribe(); }
-      return 'Disabled on this device.';
+      let confirmed = false;
+      try {
+        confirmed = await Promise.race([pushCommand({action:'disable',endpoint:subscription.endpoint}).then(()=>true), new Promise(resolve=>setTimeout(()=>resolve(false),1500))]);
+      } catch { /* Local unsubscribe remains available offline. */ }
+      await subscription.unsubscribe();
+      if (await registration.pushManager.getSubscription()) throw new Error('Could not disable notifications on this device. Try again.');
+      return confirmed ? 'Disabled on this device.' : 'Disabled on this device. Server cleanup could not be confirmed.';
     }
     const permission = await Notification.requestPermission();
     if (permission !== 'granted') throw new Error('Notification permission was not granted.');
+    if (person !== owner || routeRevision !== revision || currentAccountView()) throw new Error('Account changed. Try again.');
     const raw = atob(settings.publicKey.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(settings.publicKey.length/4)*4,'='));
     const created = await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(raw,c=>c.charCodeAt(0))});
     try {
+      if (person !== owner || routeRevision !== revision || currentAccountView()) throw new Error('Account changed. Try again.');
       const {endpoint,keys} = created.toJSON();
       await pushCommand({action:'enable',endpoint,p256dh:keys.p256dh,auth:keys.auth});
     } catch (error) { await created.unsubscribe().catch(()=>{}); throw error; }
