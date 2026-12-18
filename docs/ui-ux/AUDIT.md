@@ -70,3 +70,41 @@ including step 4 and existing workflows. All 22 focus viewport/theme checks
 passed again. Visual review used local desktop and phone screenshots with demo
 data; physical iOS/Android, live authenticated roles and production deployment
 remain unverified.
+
+## Follow-up audit — recommendations 1–10 (2026-12-19)
+The already merged v2 and focus/sticky branch are the baseline. Shared original
+Strellas tokens, navigation, cards, guided editing, approval timeline and
+decisions, adaptive tables, theme and density were retained. New additions:
+scoped approval summary, accessible request finder with workspace shortcuts,
+stable allowlisted server ordering, optional desktop date column, private
+in-memory per-list restoration, user-selected permitted landing, manual and
+opt-out background list refresh, and corrected tagged agency notification
+navigation. No migrations, new grants, mutation contracts, printing changes or
+new framework dependencies.
+
+| Recommendation | Audit disposition |
+|---|---|
+| 1 Enterprise minimalism | Shared theme/surface/focus rules retained |
+| 2 Mobile navigation | Role-based labeled adaptive shell retained |
+| 3 Role dashboards | Existing summary and real approval count; no fabricated staffing metrics |
+| 4 Cards / inbox | Stable server ordering, list restoration, refresh, optional desktop requested-date column |
+| 5 Guided form | Existing four steps, sticky guide, draft and validation retained |
+| 6 Visual approval tracking | Existing actual events and next actor retained |
+| 7 Mobile approval | Existing decision, reason and confirmation rules retained |
+| 8 Desktop / tablet | Adaptive table/cards and existing split record detail retained |
+| 9 Appearance | Existing preferences plus optional authorized landing, refresh and date visibility |
+| 10 Modern task assistance | Existing drafts, skeletons, sheets, notices, keyboard shortcuts; finder across permitted request scopes, scoped navigation and in-app counts |
+
+Global directory record search, arbitrary column visibility/sorting, distinct
+custom analytics and true server-initiated background push are not implemented.
+They require further scoped data contracts and staging/device QA; no fabricated
+or local notification service is presented as push. In-app notifications remain
+available while the portal is open. No production data was modified.
+
+Local demo build and expanded Playwright suite passed 14 screen/state groups ×
+11 viewport sizes (154 width checks), including finder results and grouped
+settings, stable demo ordering, list restoration, scoped finder, desktop date
+visibility versus complete mobile cards, guided progress, draft/submit,
+approval reason/confirmation and print preview. The demo cannot prove live
+PostgREST ordering or authenticated administration/employee/RLS behavior;
+staging and physical iOS/Android acceptance remain required.

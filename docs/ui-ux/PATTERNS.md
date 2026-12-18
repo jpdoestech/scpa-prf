@@ -20,3 +20,9 @@ rather than copying a screen wholesale.
 | PWA installation | pwa.js, sw.js | No private data service-worker caching; existing update/logout guards |
 | Paper export | print.js, print-pdf.js | A4 and Letter remain independent of interface theme |
 | Accessibility / focus | styles.css, UI_UX_STANDARDS.md | Single visible focus owner; no nested or unrelated borders; touch/keyboard, light/dark and validation regression |
+| Request list sorting / optional column | requestSorts, dashboard, .list-tools | Stable server sort before pagination, mobile retains all dates |
+| Session-scoped list state | rememberList, goList | Per-list filter/search/sort/page/scroll; cleared on account transition; no private browser storage |
+| Scoped finder and quick actions | openWorkspaceFinder | Ctrl/Cmd+K, authorized navigation, limited real request results, existing dirty-form guard |
+| Live list refresh | refreshList, refresh preference | Manual refresh; opt-out background refresh; retains existing records on failure; focused controls protected |
+| User-selected landing | ux.landing, start | Approval-first default; fallback when chosen destination unavailable |
+| In-app approval notification center | refreshApprovalCount, notifications | Actual pending count, agency notification opens tagged transactions; not background push |
