@@ -1,0 +1,20 @@
+# Reusable UI/UX feature catalog
+
+Use these named patterns in future projects; preserve task-specific rules and adapt
+rather than copying a screen wholesale.
+
+| Feature name | Implementation reference | Acceptance criterion |
+|---|---|---|
+| Semantic theme / design tokens | web/styles.css, web/ux.js | Light/dark/system preference, readable contrast and independent paper output |
+| Adaptive application shell | renderFrame, .frame, .nav | Role-based labeled phone tabs; tablet rail; desktop sidebar |
+| Role-based workspace | goList, openApproverWorkspace, openAdmin, openWorkforce | Direct access to authorized primary task and real summary counts |
+| Responsive records / cards | renderList, .request-table | One server data page, full mobile card and accessible desktop table |
+| Compact search and filtering | listView, search-select.js | No horizontal overflow, debounce, persistent list return state |
+| Guided and full form | setupRequestSteps, formView | Same form values and validation; step navigation and review |
+| Private draft continuity | scheduleDraftSave, saveDraft, listDrafts | Opt-in autosave with optimistic version and visible failures |
+| Approval progress / decision | detailView, decision-form | Actual events and next actor; unchanged confirmation and validation |
+| Shared overlays | optionDialog, popupNotice, search-select.js | Native modal focus, keyboard-aware positioning, dismissible feedback |
+| Loading placeholders | refreshList, .list-skeleton | Existing results remain while refreshing; accessible loading status |
+| PWA installation | pwa.js, sw.js | No private data service-worker caching; existing update/logout guards |
+| Paper export | print.js, print-pdf.js | A4 and Letter remain independent of interface theme |
+| Accessibility / focus | styles.css, UI_UX_STANDARDS.md | Keyboard, actual focus, reduced motion and touch target regression |
