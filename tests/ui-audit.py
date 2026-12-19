@@ -258,7 +258,7 @@ def main():
         assert positions is not None and 2 <= positions <= 14, positions
         pdf_bundle = re.compile(r"/assets/print-pdf-[A-Z0-9]+\.js$")
         stalled_pdf = []
-        page.route(pdf_bundle, stalled_pdf.append)
+        page.route(pdf_bundle, lambda route: stalled_pdf.append(route))
         page.locator("#print-preview [data-action=download-print]").click()
         with page.expect_download() as pending:
             download = page.get_by_role("alertdialog", name="Download PDF?")
