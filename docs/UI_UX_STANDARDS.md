@@ -105,7 +105,8 @@ workspaces, adaptive request cards/registers, guided/full request creation,
 real approval progress, accessible decisions, responsive desktop/tablet
 layouts, user-selected appearance, and modern task assistance.
 
-- **Scoped finder / quick actions:** Ctrl/Cmd+K opens Find outside editors.
+- **Scoped finder:** The account menu and Ctrl/Cmd+K open Find across workspaces.
+  Keep one search field for the current register.
   Destination actions come from current authorized navigation; request searches
   use the existing scoped query for each authorized request list. Never query
   unrestricted tables or cache results, and never bypass a dirty-form guard.
@@ -115,6 +116,12 @@ layouts, user-selected appearance, and modern task assistance.
   Restore per-list filter/search/sort/page/scroll in memory during the current
   account session. Clear state on sign-out, role change and account-view restart.
   Do not persist search terms, record IDs or private data in browser preferences.
+  On phones, open status, transaction scope and sort choices directly in sheets.
+  A tap applies the choice and closes the sheet. Use labeled icon controls with
+  44-pixel targets beside the register search.
+- **Mobile return and scrolling:** Use an accessible Back arrow for in-app
+  navigation and a centered Up arrow for long pages. Leave edge gestures to the
+  browser and operating system.
 - **Personalization:** optional landing workspace must be authorized and the
   automatic approval-first default remains. Optional requested-date column
   visibility applies only to wide adaptive tables; cards keep all details.

@@ -31,6 +31,7 @@ const paths = {
   open: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
   sliders: '<path d="M4 6h4m4 0h8M4 12h10m4 0h2M4 18h3m4 0h9"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
   filter: '<path d="M4 5h16l-6 7v5l-4 2v-7z"/>',
+  sort: '<path d="M8 19V5m-4 4 4-4 4 4m4-4v14m-4-4 4 4 4-4"/>',
   person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/>',
   eye: '<path d="M2 12s3.7-6 10-6 10 6 10 6-3.7 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>',
   edit: '<path d="m4 16-1 5 5-1L20 8l-4-4L4 16Zm9-9 4 4"/>',
@@ -55,7 +56,7 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, c => (
 const appTitle = `<div class="brand"><img src="/assets/strellas-wordmark.png" width="600" height="133" alt="Strellas Labor Service Cooperative"></div>`;
 const button = (name, label, style, glyph, attrs = '') =>
   `<button class="button ${style}" type="button" data-action="${name}" ${attrs}>${icon(glyph)}${label}</button>`;
-const backButton = (action, label) => button(action, `<span class="back-label">${label}</span>`, 'secondary back', 'back');
+const backButton = (action, label) => button(action, `<span class="back-label">${label}</span>`, 'secondary back', 'back', `aria-label="${escape(label)}" title="${escape(label)}"`);
 const submitButton = (label, glyph, style = 'primary') =>
   `<button class="button ${style}" type="submit" data-mutation>${icon(glyph)}${label}</button>`;
 const badge = status => `<span class="badge ${escape(status)}">${escape(statuses[status])}</span>`;
@@ -305,7 +306,7 @@ function renderFrame(content) {
       ${config.demo ? `<select id="demo-role" aria-label="Demo role">
         ${Object.entries(roleLabels).filter(([key]) => key !== 'other')
           .map(([key, label]) => `<option value="${key}" ${key === currentDemoRole() ? 'selected' : ''}>${label}</option>`).join('')}
-      </select>${button('workspace-finder', '', 'secondary demo-settings', 'search', 'aria-label="Find requests and workspaces" aria-haspopup="dialog"')}
+      </select>${button('workspace-finder', '', 'secondary demo-settings', 'search', 'aria-label="Find across workspaces" aria-haspopup="dialog"')}
       ${button('settings', '', 'secondary demo-settings', 'sliders', 'aria-label="Settings" title="Settings" aria-haspopup="dialog"')}
         <button class="button secondary demo-settings" type="button" data-pwa-action="settings" aria-label="App settings" title="App settings" aria-haspopup="dialog">${icon('download')}</button>` : `<details class="account-menu">
         <summary class="button secondary profile-button" aria-label="Account menu">
@@ -316,7 +317,7 @@ function renderFrame(content) {
           ${viewed ? `<p class="account-view-summary">${escape(viewedRoleName(person.role))} · ${mode}</p>`
             : button('profile', 'My account', 'secondary', 'person', screen === 'profile' ? 'aria-current="page"' : '')}
           ${person.superAdmin ? button('account-view-start', 'Use another account', 'secondary', 'users', 'aria-haspopup="dialog"') : ''}
-          ${button('workspace-finder', 'Find requests and workspaces', 'secondary', 'search', 'aria-haspopup="dialog"')}
+          ${button('workspace-finder', 'Find across workspaces', 'secondary', 'search', 'aria-haspopup="dialog"')}
           ${requestScreens.includes(screen) ? button('request-insights','Request insights','secondary','list','aria-haspopup="dialog"') : ''}
           ${!viewed && !person.superAdmin && !person.agency ? button('push-settings','Device notifications','secondary','bell','aria-haspopup="dialog"') : ''}
           ${person.approver ? button('notifications', 'Notifications', 'secondary', 'bell', 'aria-haspopup="dialog"') : ''}
@@ -589,7 +590,7 @@ async function openSettings(trigger) {
       ${preferenceSelect('dates', 'Desktop requested date', { all: 'Show', needed: 'Hide' })}
       ${preferenceSelect('neededColumn', 'Desktop needed date', { show:'Show', hide:'Hide' })}
       ${preferenceSelect('branchColumn', 'Desktop branch column', { show:'Show', hide:'Hide' })}
-      ${preferenceSelect('quick', 'Quick action on request lists', { find:'Find and insights', insights:'Insights only', off:'Off' })}
+      ${preferenceSelect('quick', 'Desktop insights shortcut', { insights:'Show', off:'Hide' })}
       ${preferenceSelect('insights', 'Insights display', { status:'Status breakdown', overview:'Totals only' })}
       ${preferenceSelect('refresh', 'Request list auto-refresh', { on: 'On', off: 'Off' })}
       ${person.role === 'employee' && !inReadMode() ? `<label class="branch-check setting-switch"><input type="checkbox" role="switch" name="officer-auto-approval" ${person.officerAutoApprove ? 'checked' : ''}>
@@ -616,7 +617,7 @@ async function openSettings(trigger) {
   app.querySelector('.page').dataset.neededColumn = ux.neededColumn;
   app.querySelector('.page').dataset.branchColumn = ux.branchColumn;
   const quick = app.querySelector('.quick-action');
-  if (quick) quick.innerHTML = quickAction();
+  if (quick) quick.innerHTML = insightsShortcut();
 }
 
 function pagination() {
@@ -639,9 +640,26 @@ const requestListTitle = () => person.agency ? 'Requests'
 const requestBackLabel = origin => origin === 'inbox' && !person.agency ? 'Back to approval inbox'
   : origin === 'transactions' ? 'Back to transactions' : 'Back to requests';
 
-function quickAction() {
-  return (ux.quick === 'find' ? button('quick-find','Find','secondary','search','aria-haspopup="dialog"') : '')
-    + (ux.quick !== 'off' ? button('request-insights','Insights','secondary','list','aria-haspopup="dialog"') : '');
+function insightsShortcut() {
+  return ux.quick !== 'off' ? button('request-insights','Insights','secondary','list','aria-haspopup="dialog"') : '';
+}
+
+async function openRequestListChoices(trigger, sort) {
+  const selects = sort ? [app.querySelector('#request-sort')] : [...app.querySelectorAll('#request-filters select')].reverse();
+  const groups = selects.map(select => `<section class="request-choice-group" aria-label="${escape(select.getAttribute('aria-label'))}">
+    ${selects.length > 1 ? `<h3>${escape(select.getAttribute('aria-label'))}</h3>` : ''}
+    ${[...select.options].map(option => `<button type="submit" class="button request-choice" value="${select.id}:${escape(option.value)}" aria-pressed="${option.selected}">
+      <span>${escape(option.textContent)}</span>${option.selected ? icon('check') : ''}</button>`).join('')}
+    </section>`).join('');
+  const selected = await optionDialog(sort ? 'Sort requests' : 'Filter requests', `<div class="request-choices">${groups}</div>
+    <div class="actions option-dialog-footer">${button('dismiss-option-dialog','Close','secondary','close')}</div>`, trigger, { sheet:true, compact:true, alert:false });
+  if (!selected || !trigger.isConnected) return;
+  const [id, value] = selected.action.split(':');
+  const select = selects.find(choice => choice.id === id);
+  if (!select || select.value === value) return;
+  select.value = value;
+  syncTapSelect(select);
+  select.dispatchEvent(new Event('change', { bubbles:true }));
 }
 
 async function openRequestInsights(trigger) {
@@ -673,9 +691,13 @@ function listView() {
       `<div class="stat"><dt>${label}</dt><dd id="count-${i}">–</dd></div>`).join('')}</dl>` : ''}
     <section class="panel register ${mine ? '' : 'register-inbox'}" aria-label="${requestListTitle()}">
       <header class="panel-header request-toolbar${queue ? ' request-toolbar-search-only' : ''}">
-      <label class="search">${icon('search')}<input id="search" type="search" maxlength="80" aria-label="Search requests" placeholder="Search requests" value="${escape(search)}"></label>
-      ${queue ? '' : `${button('request-filters', 'Filters', 'secondary filter-toggle', 'filter', 'aria-controls="request-filters" aria-expanded="false"')}
-      <div id="request-filters" class="request-filters">
+      <label class="search">${icon('search')}<input id="search" type="search" maxlength="80" aria-label="Search requests" placeholder="Search" value="${escape(search)}"></label>
+      <div class="mobile-list-actions">
+        ${queue ? '' : button('request-filters', '', 'secondary filter-toggle', 'filter', 'aria-label="Filters" title="Filters" aria-haspopup="dialog"')}
+        ${button('request-sort-menu', '', 'secondary sort-toggle', 'sort', 'aria-label="Sort requests" title="Sort requests" aria-haspopup="dialog"')}
+        ${button('retry-list', '', 'secondary', 'retry', 'aria-label="Refresh requests" title="Refresh requests"')}
+      </div>
+      ${queue ? '' : `<div id="request-filters" class="request-filters">
       ${!mine ? `${transactions ? `<select id="filter" aria-label="Transaction view">
         <option value="">All transactions</option><option value="assigned" ${filter === 'assigned' ? 'selected' : ''}>Assigned to me</option>
         ${person.role === 'employee' ? `<option value="tagged" ${filter === 'tagged' ? 'selected' : ''}>Agency requests${agencyUnreadCount ? ` (${agencyUnreadCount} new)` : ''}</option>` : ''}
@@ -690,10 +712,9 @@ function listView() {
       <div class="list-tools">
         <label class="list-sort"><span>Sort</span><select id="request-sort" aria-label="Sort requests">${Object.entries(requestSorts).map(([value, item]) => `<option value="${value}" ${value === requestSort ? 'selected' : ''}>${item.label}</option>`).join('')}</select></label>
         ${button('retry-list', 'Refresh', 'secondary', 'retry')}
-        <span class="quick-action">${quickAction()}</span>
-
-        <span class="muted small" id="list-refresh-state" role="status"></span>
+        <span class="quick-action">${insightsShortcut()}</span>
       </div>
+      <span class="muted small" id="list-refresh-state" role="status"></span>
       <p id="applied-request-filters" class="applied-request-filters muted small" hidden></p>
       <div id="request-list" aria-busy="true"><p class="sr-only" role="status">Loading requests…</p><div class="list-skeleton" aria-hidden="true"><span></span><span></span><span></span></div></div>
       ${pagination()}
@@ -708,7 +729,11 @@ function renderList() {
     const labels = [...app.querySelectorAll('#request-filters select')].filter(select => select.value && select.value !== 'all').map(select => select.selectedOptions[0]?.textContent.trim());
     applied.textContent = labels.join(' · ');
     applied.hidden = !labels.length;
+    app.querySelector('.filter-toggle')?.classList.toggle('has-selection', labels.length > 0);
   }
+  const sortToggle = app.querySelector('.sort-toggle');
+  sortToggle?.classList.toggle('has-selection', requestSort !== 'newest');
+  sortToggle?.setAttribute('aria-label', `Sort requests, ${requestSorts[requestSort].label}`);
   const footer = app.querySelector('.pagination');
   footer.hidden = false;
   const start = page * rowsPerPage;
@@ -2498,13 +2523,6 @@ app.addEventListener('keydown', e => {
     if (searchField) { e.preventDefault(); searchField.focus(); }
   }
   if (e.key === 'Escape') {
-    const filterToggle = e.target.closest('.request-toolbar')?.querySelector('.filter-toggle[aria-expanded="true"]');
-    if (filterToggle && filterToggle.getClientRects().length) {
-      filterToggle.setAttribute('aria-expanded', 'false');
-      filterToggle.focus();
-      e.preventDefault();
-      return;
-    }
     const tools = e.target.closest('.user-tools[open], .account-menu[open]');
     if (tools) {
       tools.open = false;
@@ -2572,24 +2590,8 @@ app.addEventListener('click', async e => {
     select.value = id;
     select.dispatchEvent(new Event('change', { bubbles: true }));
     review.requestSubmit();
-  } else if (action === 'request-filters') {
-    const filters = [...app.querySelectorAll('#request-filters select')];
-    const choices = filters.map(select => `<label class="field">${escape(select.getAttribute('aria-label'))}<select name="${select.id}">${[...select.options].map(option => `<option value="${escape(option.value)}" ${option.selected ? 'selected' : ''}>${escape(option.textContent)}</option>`).join('')}</select></label>`).join('');
-    target.setAttribute('aria-expanded', 'true');
-    const selected = await optionDialog('Request filters', `<div class="filter-sheet-fields">${choices}</div>${optionDialogFooter('apply', 'Apply filters', 'check')}`, target,
-      { sheet: true, compact: true, alert: false, save: form => Object.fromEntries(new FormData(form)) });
-    target.setAttribute('aria-expanded', 'false');
-    if (selected) {
-      for (const select of filters) {
-        select.value = selected.value[select.id];
-        syncTapSelect(select);
-      }
-      if ('filter' in selected.value) filter = selected.value.filter;
-      if ('inbox-status' in selected.value) inboxStatus = selected.value['inbox-status'];
-      page = 0;
-      clearTimeout(searchTimer);
-      await refreshList();
-    }
+  } else if (action === 'request-filters' || action === 'request-sort-menu') {
+    await openRequestListChoices(target, action === 'request-sort-menu');
   } else if (action === 'notifications' && person.approver) {
     const menu = target.closest('.account-menu');
     if (menu) menu.open = false;
@@ -2614,7 +2616,7 @@ app.addEventListener('click', async e => {
     const menu = target.closest('.account-menu');
     if (menu) menu.open = false;
     await openRequestInsights(menu?.querySelector('summary') ?? target);
-  } else if (['workspace-finder','quick-find'].includes(action)) {
+  } else if (action === 'workspace-finder') {
     await openWorkspaceFinder(target);
   } else if (action === 'settings') {
     await openSettings(target);
@@ -3273,8 +3275,8 @@ app.addEventListener('submit', async event => {
   }
 });
 
-document.body.insertAdjacentHTML('beforeend', button('scroll-top', 'Top', 'scroll-top', 'up', 'aria-label="Back to top" title="Back to top" hidden'));
-document.body.insertAdjacentHTML('beforeend', button('floating-back', 'Back', 'floating-back', 'back', 'aria-label="Back" hidden'));
+document.body.insertAdjacentHTML('beforeend', button('scroll-top', '', 'scroll-top', 'up', 'aria-label="Back to top" title="Back to top" hidden'));
+document.body.insertAdjacentHTML('beforeend', button('floating-back', '', 'floating-back', 'back', 'aria-label="Back" hidden'));
 const scrollTopButton = document.querySelector('.scroll-top');
 const floatingBackButton = document.querySelector('.floating-back');
 const mobileNavigation = window.matchMedia('(max-width: 819px)');

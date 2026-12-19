@@ -13,7 +13,7 @@ export const ux = {
   refresh: read('refresh', 'on', ['on', 'off']),
   branchColumn: read('branchColumn', 'show', ['show','hide']),
   neededColumn: read('neededColumn', 'show', ['show','hide']),
-  quick: read('quick', 'find', ['find','insights','off']),
+  quick: read('quick', 'insights', ['insights','off']),
   insights: read('insights', 'status', ['status','overview']),
 };
 const scheme = matchMedia('(prefers-color-scheme: dark)');
