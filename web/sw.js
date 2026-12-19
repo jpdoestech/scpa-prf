@@ -44,7 +44,8 @@ async function publicScript(request) {
   const cache = await caches.open(cacheName).catch(() => null);
   const cached = await cache?.match(request.url).catch(() => null);
   if (cached) return cached;
-  const response = await fetch(request, { credentials: 'omit', redirect: 'manual' });
+  // Check anonymous access on the network, since the HTTP cache may contain a signed-in response.
+  const response = await fetch(request, { cache: 'no-store', credentials: 'omit', redirect: 'manual' });
   if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403) {
     // Protected previews can serve the module with the browser's session. Keep it out of the public cache.
     return fetch(request);
