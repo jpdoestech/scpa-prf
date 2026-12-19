@@ -1273,3 +1273,28 @@ html:has(.request-editor[data-guided=true]){scroll-padding-top:calc(var(--guide-
   }
   .frame .nav button[aria-current=page],.mobile-list-actions .button.has-selection{background:var(--accent-soft)}
 }
+
+
+/* Header and administration disclosures: fit to the visual viewport.
+   Keep the native summary and existing action handlers. */
+:is(.account-menu-panel,.user-tools-list){
+  scroll-margin: max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
+  overflow-y:auto;overscroll-behavior:contain;
+}
+:is(.account-menu-panel,.user-tools-list).menu-positioned{
+  position:fixed;inset:auto;left:var(--menu-left,0px);top:var(--menu-top,0px);
+  min-width:0;max-width:var(--menu-max-width,calc(100vw - 20px));
+  max-height:var(--menu-max-height,calc(100dvh - 20px));z-index:9;
+}
+.account-menu-panel{width:17rem}
+.account-full-name{white-space:normal;overflow-wrap:anywhere;overflow-x:visible}
+:is(.account-menu-panel,.user-tools-list) .button{
+  min-width:0;min-height:44px;white-space:normal;text-align:start;overflow-wrap:anywhere;
+}
+:is(.account-menu-panel,.user-tools-list) .button:focus-visible{outline-offset:-2px}
+.sidebar:has(.account-menu[open]){z-index:9}
+@media(max-width:819px){
+  .page-top{position:relative}
+  .account-menu{position:static}
+  .account-menu-panel{max-width:calc(100vw - 2rem)}
+}

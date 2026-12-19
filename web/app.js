@@ -9,9 +9,11 @@ import {
 } from './data.js';
 import { statuses, services, assignments, assignmentRemarkEntries, requisitions, canDecide, canEditRequest, skippedApproval, nextActor, eventTitle, correctionHistory, neededDateRange, dateTime, approvalTime, prfNumber } from './model.js';
 import { enhanceSelects, focusSelect, syncTapSelect } from './search-select.js';
+import { setupAnchoredMenus } from './anchored-menu.js';
 import { appToolsButton, appToolsNotice, startAppTools } from './pwa.js';
 
 const app = document.querySelector('#app');
+setupAnchoredMenus(app);
 const paths = {
   bell: '<path d="M18 8a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8m-8 11a2 2 0 0 0 4 0"/>',
   list: '<rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 9h6m-6 4h6m-6 4h4"/>',
