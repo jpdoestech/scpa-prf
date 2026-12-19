@@ -3,13 +3,14 @@ CHROMIUM_PATH optionally selects a local Chromium binary; no production requests
 """
 import functools
 import os
+import subprocess
 from pathlib import Path
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 import threading
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-VIEWPORTS = [(320,568),(375,812),(390,844),(430,932),(768,1024),(820,1180),
+VIEWPORTS = [(320,568),(360,800),(375,812),(390,844),(414,896),(430,932),(768,1024),(820,1180),
              (1024,768),(1280,800),(1440,900),(1920,1080),(844,390)]
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self, *args): pass
@@ -89,6 +90,13 @@ def main():
         select(page,"dialog[open] select[name=neededColumn]","show")
         select(page,"dialog[open] select[name=branchColumn]","show")
         page.locator("dialog[open] button[type=submit]").click()
+        for width in (320, 360, 375, 390, 414, 430):
+            page.set_viewport_size({"width":width,"height":844})
+            quick = page.locator(".quick-action")
+            assert quick.locator("button").count() == 2
+            positions = [button.bounding_box() for button in quick.locator("button").all()]
+            assert abs(positions[0]["y"] - positions[1]["y"]) <= 1, (width, positions)
+            assert positions[0]["x"] + positions[0]["width"] <= positions[1]["x"], (width, positions)
         print("PASS exact workspace insights, optional columns and shortcuts")
 
         page.set_viewport_size({"width":390,"height":844})
@@ -194,7 +202,39 @@ def main():
         page.locator("[data-action=export]").click()
         page.locator("#print-preview:not([hidden])").wait_for()
         audit(page, "Print preview")
-        print("PASS print preview opened")
+        page.get_by_role("combobox", name="Print template").click()
+        page.get_by_role("option", name="Wrapped PRF", exact=True).click()
+        page.get_by_role("combobox", name="Paper size").click()
+        page.get_by_role("option", name="Letter", exact=True).click()
+        page.locator("#print-root .print-sheet").first.wait_for()
+        assert page.locator("#print-root .print-sheet").count() == 1
+        positions = page.locator("#print-root").evaluate("""root => {
+            const entries = [...root.querySelectorAll('svg text')];
+            const title = entries.find(node => node.textContent === 'Request submitted');
+            const meta = title && entries.find(node => node.parentNode === title.parentNode &&
+                node.getAttribute('y') === title.getAttribute('y') && node.textContent.includes(' PHT · '));
+            return title && meta ? +meta.getAttribute('x') - +title.getAttribute('x') - title.getComputedTextLength() : null;
+        }""")
+        assert positions is not None and 2 <= positions <= 14, positions
+        page.locator("#print-preview [data-action=download-print]").click()
+        with page.expect_download() as pending:
+            page.get_by_role("alertdialog").get_by_role("button", name="Download PDF").click()
+        subprocess.run(["node", "--input-type=module", "-e",
+            "import fs from 'node:fs'; import assert from 'node:assert/strict'; import { PDFDocument } from 'pdf-lib'; "
+            "const pdf = await PDFDocument.load(fs.readFileSync(process.argv[1])); "
+            "assert.equal(pdf.getPageCount(), 1); const {width,height} = pdf.getPage(0).getSize(); "
+            "assert.ok(Math.abs(width-612)<0.01 && Math.abs(height-792)<0.01, {width,height});",
+            str(pending.value.path())], cwd=ROOT, check=True)
+        page.get_by_role("combobox", name="Paper size").click()
+        page.get_by_role("option", name="A4", exact=True).click()
+        page.get_by_role("combobox", name="Download as").click()
+        page.get_by_role("option", name="PNG", exact=True).click()
+        page.locator("#print-preview [data-action=download-print]").click()
+        with page.expect_download() as pending_png:
+            page.get_by_role("alertdialog").get_by_role("button", name="Download PNG").click()
+        with open(pending_png.value.path(), "rb") as image:
+            assert image.read(8) == bytes.fromhex("89504e470d0a1a0a")
+        print("PASS Wrapped timeline spacing, one-page Letter PDF, and A4 PNG")
         assert not errors, errors
         print("PASS no uncaught page errors")
         browser.close()

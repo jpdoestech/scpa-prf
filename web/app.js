@@ -647,14 +647,14 @@ function quickAction() {
 async function openRequestInsights(trigger) {
   const owner = person, revision = routeRevision, mode = screen;
   if (!requestScreens.includes(mode)) return;
-  const states = ['officer','supervisor','hrd','approved','returned','disapproved'];
+  const states = ux.insights === 'status' ? ['officer', 'supervisor', 'hrd', 'approved', 'returned', 'disapproved'] : [];
   const scope = { mode, id:owner.id, branchIds:owner.branchIds, status:owner.agency ? 'all' : '', search:'', page:0, rowsPerPage:1 };
   const data = await Promise.allSettled([dashboard(scope), ...states.map(inboxStatus=>dashboard({...scope,inboxStatus}))]);
   if (person !== owner || revision !== routeRevision) return;
   const count = index => data[index].status === 'fulfilled' ? data[index].value.total : null;
   const total = count(0);
   const content = `<div class="insights-summary"><p class="muted small">All accessible requests in this workspace, without list filters.</p><div class="insights-total"><span>Total</span><strong>${total ?? 'Unavailable'}</strong></div>
-    ${ux.insights === 'status' ? states.map((status,index)=>{const value=count(index+1);return `<div class="insight-row"><span>${escape(statuses[status])}</span><strong>${value ?? '–'}</strong>${value !== null && total ? `<meter min="0" max="${Math.max(total,value)}" value="${value}" aria-label="${escape(statuses[status])}"></meter>` : ''}</div>`;}).join('') : ''}</div>`;
+    ${states.map((status,index)=>{const value=count(index+1);return `<div class="insight-row"><span>${escape(statuses[status])}</span><strong>${value ?? '–'}</strong>${value !== null && total ? `<meter min="0" max="${Math.max(total,value)}" value="${value}" aria-label="${escape(statuses[status])}"></meter>` : ''}</div>`;}).join('')}</div>`;
   await optionDialog('Request insights', content + `<div class="actions option-dialog-footer">${button('dismiss-option-dialog','Close','secondary','close','autofocus')}</div>`, trigger,{compact:true,alert:false});
 }
 

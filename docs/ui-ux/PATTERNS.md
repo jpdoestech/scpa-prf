@@ -34,3 +34,10 @@ Find uses the current navigation's authorized modules and bounded existing direc
 ## Optional device notifications
 
 Use a dedicated opt-in setting, generic lock-screen content, a clear unsupported/unconfigured state, and explicit disable. Never request permission on initial load. Device subscriptions expire, are bound to a verified active session and are not valid in account view. Server checks current permissions and sends no PRF payload. Keep all in-app notifications available independently.
+
+## Print timeline layout
+
+Keep the Wrapped PRF event title, timestamp and actor together with a small
+inline gap. Wrap long metadata directly underneath the event at the same
+indent and keep event notes below it. Use the shared print renderer for preview,
+PDF, PNG and clipboard. Keep the Original template layout separate.

@@ -107,6 +107,59 @@ assert.match(row.number,/^PRF-\d{4}-\d+$/);
 assert.deepEqual(await claim(),['https://fcm.googleapis.com/test-officer']);
 assert.ok((await as(officer,'select id from request_events where request_id=$1',[row.id])).length>=5);
 assert.equal((await as(foreign,'select id from request_events where request_id=$1',[row.id])).length,0);
+const writeWorkforce = (account, action, input) =>
+  rpc(account, 'select prf_workforce_write($1,$2) value', [action, JSON.stringify(input)]);
+const localEmployee = '40000000-0000-0000-0000-000000000001';
+const outsideEmployee = '40000000-0000-0000-0000-000000000002';
+const replacement = '40000000-0000-0000-0000-000000000003';
+await db.query('insert into prf_employees(id,first_name,last_name,status) values ($1,$2,$3,$4)',
+  [replacement,'Test','Replacement','active']);
+await db.query("insert into prf_employee_branches values ($1,'stage-a')",[replacement]);
+await db.query("update prf_employees set status='active' where id=any($1::uuid[])",[[localEmployee,outsideEmployee]]);
+const start = (await db.query('select current_date::text as day')).rows[0].day;
+const nextDay = (await db.query('select (current_date+1)::text as day')).rows[0].day;
+const deployment = {request_id:row.id,employee_id:localEmployee,starts_on:start,slot:'1'};
+await assert.rejects(writeWorkforce(foreignAgency,'deploy',deployment));
+await assert.rejects(writeWorkforce(officer,'deploy',deployment));
+await assert.rejects(writeWorkforce(agencyStaff,'deploy',{...deployment,employee_id:outsideEmployee}));
+const oldDeployment = await writeWorkforce(agencyStaff,'deploy',deployment);
+await assert.rejects(writeWorkforce(agencyAdmin,'deploy',deployment));
+const substitution = {
+  request_id:row.id, deployment_id:oldDeployment, kind:'substitution', instructions:'Synthetic replacement',
+};
+await assert.rejects(writeWorkforce(officer, 'request_change', substitution));
+await db.exec("update prf_workforce_permissions set actions=array_append(actions, 'request_change') where subject='employee'");
+await writeWorkforce(officer, 'request_change', substitution);
+const changeId = (await db.query('select id from prf_substitution_requests where deployment_id=$1',[oldDeployment])).rows[0].id;
+const newDeployment = await writeWorkforce(agencyAdmin, 'deploy', {
+  ...deployment, employee_id:replacement, starts_on:nextDay, change_id:changeId,
+});
+assert.notEqual(newDeployment,oldDeployment);
+assert.deepEqual((await db.query('select ends_on::text,kind from prf_employee_deployments where id=$1',[oldDeployment])).rows[0],
+  {ends_on:start,kind:'deployment'});
+assert.equal((await db.query('select resolved_deployment_id from prf_substitution_requests where id=$1',[changeId])).rows[0].resolved_deployment_id,newDeployment);
+console.log('PASS branch-scoped deployment, overlapping slot denial, and substitution resolution');
+
+let denied = await submit(officer,request(3));
+await assert.rejects(decide(supervisor,denied.id,denied.version,'disapprove'));
+denied = await decide(supervisor,denied.id,denied.version,'disapprove','Synthetic reason');
+assert.equal(denied.status,'disapproved');
+assert.equal(denied.number,null);
+let overridden = await submit(officer,request(4));
+await assert.rejects(decide(hrd,overridden.id,overridden.version,'override','Synthetic reason'));
+await db.query('update staff set can_override_approval=true where id=$1',[hrd]);
+overridden = await decide(hrd,overridden.id,overridden.version,'override','Synthetic reason');
+assert.equal(overridden.status,'approved');
+assert.match(overridden.number,/^PRF-/);
+await assert.rejects(submit(hrd,request(5)));
+await as(admin,'select prf_save_approver_request_settings(false,true)');
+const auto = await submit(hrd,request(5));
+assert.equal(auto.status,'approved');
+assert.equal(auto.hrd_submission_auto_approved,true);
+assert.match(auto.number,/^PRF-/);
+await claim();
+console.log('PASS disapproval reasons, permission-gated override, and enabled HRD auto-approval');
+
 // Returning a previously read department request does not clear the read marker.
 // The existing pending Officer inbox still needs a fresh alert on resubmission.
 await db.exec("insert into prf_request_option_names(kind,name) values ('position','Synthetic Assistant'),('area','Test area')");

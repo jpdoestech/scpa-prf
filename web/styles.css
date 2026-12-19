@@ -1192,6 +1192,5 @@ html:has(.request-editor[data-guided=true]){scroll-padding-top:calc(var(--guide-
 .insight-row meter{grid-column:1/-1;width:100%;accent-color:var(--green)}
 .agency-search-form{display:flex;align-items:end;gap:.65rem;margin-bottom:.7rem}
 .agency-search-form .field{flex:1;min-width:0}
-@media(max-width:819px){.list-tools .quick-action,.list-tools .insight-secondary{flex:1}.list-tools .quick-action .button{width:100%}}
 .quick-action{display:flex;gap:.45rem;flex-wrap:wrap}
 @media(max-width:819px){.list-tools .quick-action{flex:1 1 100%}.list-tools .quick-action .button{flex:1;width:auto}}

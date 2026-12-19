@@ -139,3 +139,49 @@ The protected Vercel preview and an isolated hosted Supabase staging project
 must still be verified with authorized synthetic users. Do not use production
 as staging; verify deployment, Auth, PostgREST, actual push worker invocation,
 provider delivery/revocation and physical iOS/Android before merge.
+
+## Follow-up verification for PR #3
+
+Compared the branch with main and incorporated the separate Wrapped timeline
+release from main. The Wrapped template places timestamps and actor names
+beside their event title when they fit, with a continuation below for long
+metadata. This preserves the compact Letter layout without separating related
+readings across the page. Removed a duplicate mobile quick-action rule and
+limited Insights in Totals only mode to a single workspace query.
+
+| Check | Result |
+|---|---|
+| Responsive demo and shared controls | 195 screen/width checks and 26 focus/theme checks. Light and Dark were exercised. Browser widths were 320, 360, 375, 390, 414, 430, 768, 820, 1024, 1280, 1440, 1920, and 844 in landscape. |
+| Browser workflows | Scoped finder, list sorting/filtering and state restoration, preferences, guided form and focus, draft and submission, Supervisor review, role landings, and print/export passed with fictional records. Keyboard geometry was simulated. |
+| Print | Local Wrapped Letter download was one 612 × 792 pt page. Wrapped A4 PNG passed. The separate production timeline release was verified against an existing authorized PRF at a 375 × 812 viewport. Its downloaded Letter PDF was one page. |
+| Database | Replayed all 53 application migrations using isolated PGlite. Supabase Auth, Storage, and Cron infrastructure were stubbed. Actual authorization and application SQL covered branch/department reads, protected fields, pending decisions, return and resubmission, disapproval, override authorization, HRD auto-approval, numbering, workforce deployment, overlapping slots, and substitution. |
+| Notifications | SQL eligibility, session expiry/removal, subscription ownership, lease and scoping checks passed. The worker audit passed with mocked network and runtime dependencies. |
+
+Docker and Supabase CLI were unavailable. Hosted Supabase Auth, PostgREST and
+Edge Function behavior, provider delivery and removal, real iOS/Android
+keyboard and assistive technology, Sheets delivery, and physical paper are
+separate acceptance checks. Authenticated System Admin and workforce browser
+screens still require a walk-through with isolated test accounts. No synthetic
+transaction was written to production, and no production migration ran.
+
+### Backup, deployment and rollback
+
+- Before the release, record the current production commit, Vercel deployment,
+  and database migration version. Export the project database to protected
+  storage and verify restoration in isolation. Account for Auth and Storage
+  separately, and capture the Sheets integration and job configuration without
+  copying secrets into the repository.
+- Confirm a protected preview uses an isolated Supabase project or local test
+  stack before signing in with fictional accounts. Keep Sheets pointed to a
+  test tab and notifications scoped to test devices. Run all audit scripts and
+  the hosted and physical acceptance checks above.
+- Obtain explicit approval before merging or applying production migrations.
+  A merge that includes changes under Supabase triggers the existing
+  production migration workflow. Verify the approved migration and frontend
+  deployment, and keep the optional push schedule disabled until real delivery
+  and unsubscribe are verified.
+- If the release fails, disable the push schedule first if it was enabled.
+  Restore the previous Vercel deployment when database compatibility permits.
+  For schema or data issues, preserve new writes and use an approved forward
+  repair or restore plan. Do not rewrite migration history or restore over live
+  data as a first response.
