@@ -208,6 +208,27 @@ passed at all 13 widths in both themes. The demo build passed. Tests do not
 authenticate against production or write live records; physical iOS Safari
 and authenticated preview checks remain release acceptance steps.
 
+### Signed-in role UI regression (2026-12-20)
+
+PR #4's app, stylesheet and positioning module matched the GitHub branch
+blob hashes. `tests/account-ui-audit.py` builds for a fictional HTTPS host
+and intercepts Auth and data requests locally. All ten role fixtures passed:
+Recruitment Officer, Supervisor, HRD, Agency Coordinator, Team Leader,
+Agency Supervisor, Other staff, Agency Admin, Agency Staff, and Super Admin.
+It tests the real signed-in account menu, 9 viewport dimensions from 320px
+to 1920px including landscape, both themes, Escape/focus restoration, menu
+geometry and last-item reachability, Settings, My account and available
+navigation. Super Admin Tools receives the same geometry checks. Data
+fixtures are empty; the earlier demo audit covers populated requests,
+approval confirmations, guided/full forms and exports. Mocked roles do not
+verify hosted authorization or actual user permissions. No application
+changes were necessary in this follow-up.
+
+GitHub's Vercel bot reported the original PR preview Ready. The protected
+preview requires Vercel authentication; hosted signed-in role checks and
+physical iPhone Safari/Chrome remain pending. No production mutation or
+changes to deployment protection were performed.
+
 ### Backup, deployment and rollback
 
 - Before the release, record the current production commit, Vercel deployment,
