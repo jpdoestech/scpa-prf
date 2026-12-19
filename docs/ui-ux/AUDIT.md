@@ -188,6 +188,26 @@ and Dark modes at the same sizes. `tests/session-ui-audit.py` uses mocked Auth
 to exercise Sign in and Sign out at 375 × 812 with deliberately delayed
 responses. The script header lists the local mock build settings.
 
+### Account and administration disclosure menus
+
+The shared account menu serves HRD, Supervisor, Officer/Agent, agency and
+other signed-in roles; its contents remain permission-dependent. The former
+right-aligned absolute panel could extend outside the left viewport edge when
+the header contains an avatar plus notification and sign-out controls.
+
+`tests/menu-audit.py` checks the production stylesheet and positioning module
+with synthetic officer/approver (notification bell), agency and account-view
+headers, including long names and the Users > Tools menu. Local Chromium:
+14 viewport sizes (320–1920 CSS px, including two landscape sizes), both
+themes, 84 configurations and 168 disclosure openings passed. It checks all
+four panel boundaries, horizontal overflow, the final action's hit target,
+native close toggles and repositioning after resize. The existing 13-width
+demo UI audit passed, including HRD and Supervisor routes, guided/full forms,
+approval confirmation, print preview and PDF/PNG export. The focus audit
+passed at all 13 widths in both themes. The demo build passed. Tests do not
+authenticate against production or write live records; physical iOS Safari
+and authenticated preview checks remain release acceptance steps.
+
 ### Backup, deployment and rollback
 
 - Before the release, record the current production commit, Vercel deployment,
