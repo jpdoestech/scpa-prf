@@ -164,6 +164,21 @@ separate acceptance checks. Authenticated System Admin and workforce browser
 screens still require a walk-through with isolated test accounts. No synthetic
 transaction was written to production, and no production migration ran.
 
+### Protected PWA preview
+
+Vercel Authentication protects the build version endpoint and static scripts in
+Preview. The uncached version check now sends the same-origin hosting cookie.
+The worker retries an allowlisted script with the original browser request if
+the anonymous fetch redirects or is denied. Only anonymous script responses
+can enter Cache Storage.
+
+Run `python tests/pwa-preview-audit.py` after building with `PUBLIC_DEMO=true`.
+The local 375 × 812 Chromium test reproduces the authenticated preview with a
+synthetic cookie and checks Online status before and after service worker
+control. It also checks that protected responses stay out of Cache Storage.
+Physical Safari, Home Screen enrollment, and Apple push delivery are separate
+acceptance checks.
+
 ### Backup, deployment and rollback
 
 - Before the release, record the current production commit, Vercel deployment,

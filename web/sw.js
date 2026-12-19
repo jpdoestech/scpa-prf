@@ -44,7 +44,11 @@ async function publicScript(request) {
   const cache = await caches.open(cacheName).catch(() => null);
   const cached = await cache?.match(request.url).catch(() => null);
   if (cached) return cached;
-  const response = await fetch(request, { credentials: 'omit' });
+  const response = await fetch(request, { credentials: 'omit', redirect: 'manual' });
+  if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403) {
+    // Protected previews can serve the module with the browser's session. Keep it out of the public cache.
+    return fetch(request);
+  }
   const contentType = response.headers.get('Content-Type') ?? '';
   if (cache && response.status === 200 && !response.redirected
     && /^(text|application)\/(java|ecma)script(?:;|$)/i.test(contentType)
