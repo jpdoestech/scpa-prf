@@ -179,6 +179,15 @@ control. It also checks that protected responses stay out of Cache Storage.
 Physical Safari, Home Screen enrollment, and Apple push delivery are separate
 acceptance checks.
 
+### Mobile controls and transaction feedback
+
+The 13-size demo audit covers direct filter and sort choices, scoped search,
+the account-area notification bell, icon-only Back and scroll-to-top controls,
+confirmation cancellation and pending PDF export. The focus audit covers Light
+and Dark modes at the same sizes. `tests/session-ui-audit.py` uses mocked Auth
+to exercise Sign in and Sign out at 375 × 812 with deliberately delayed
+responses. The script header lists the local mock build settings.
+
 ### Backup, deployment and rollback
 
 - Before the release, record the current production commit, Vercel deployment,

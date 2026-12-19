@@ -3,6 +3,7 @@ CHROMIUM_PATH optionally selects a local Chromium binary; no production requests
 """
 import functools
 import os
+import re
 import subprocess
 from pathlib import Path
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
@@ -31,7 +32,7 @@ def main():
     with sync_playwright() as p:
         path = os.environ.get("CHROMIUM_PATH")
         browser = p.chromium.launch(executable_path=path, args=["--no-sandbox","--disable-gpu","--no-zygote","--single-process"])
-        page = browser.new_page(viewport={"width":390,"height":844})
+        page = browser.new_page(viewport={"width":390,"height":844}, service_workers="block")
         page.set_default_timeout(5000)
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -59,6 +60,9 @@ def main():
         page.wait_for_function("document.querySelector('.request-identity strong')?.textContent === 'Warehouse Assistant'")
         page.locator("[data-action=workspace-finder]").click()
         page.get_by_role("button", name="Search accessible requests").click()
+        page.locator("dialog[open] input[name=term]").fill("   ")
+        page.locator("dialog[open] button[type=submit]").click()
+        page.locator("dialog[open]").get_by_role("alert").get_by_text("Enter a search term.").wait_for()
         page.locator("dialog[open] input[name=term]").fill("Warehouse")
         page.locator("dialog[open] button[type=submit]").click()
         page.get_by_role("heading", name="Search results").wait_for()
@@ -174,14 +178,25 @@ def main():
         audit(page,"Full request")
         page.set_viewport_size({"width":390,"height":844})
         page.locator(".request-editor-actions [type=submit]").click()
-        page.locator("dialog[open]").wait_for()
-        page.locator("dialog[open] button[type=submit]").click()
+        confirmation = page.get_by_role("alertdialog", name="Submit request?")
+        confirmation.get_by_text("Sales Promodiser", exact=True).wait_for()
+        assert confirmation.locator(".confirmation-icon").is_visible()
+        assert confirmation.get_by_role("button", name="Cancel").evaluate("el => el === document.activeElement")
+        confirmation.get_by_role("button", name="Cancel").click()
+        assert page.locator("[name=headcount]").input_value() == "3"
+        page.locator(".request-editor-actions [type=submit]").click()
+        confirmation.get_by_role("button", name="Submit request").click()
         page.locator(".approval-progress").wait_for()
         audit(page,"Request detail")
         page.set_viewport_size({"width":390,"height":844})
         print("PASS guided required fields, review, autosave, full form and submit")
         select(page,"#demo-role","supervisor")
         page.locator(".request-row").first.wait_for()
+        notifications = page.locator(".page-top [data-action=notifications]")
+        assert notifications.count() == 1 and not notifications.locator(".icon").is_hidden()
+        notifications.click()
+        page.get_by_role("dialog", name="Notifications").get_by_text("Awaiting my decision", exact=False).wait_for()
+        page.get_by_role("dialog", name="Notifications").get_by_role("button", name="Close").click()
         audit(page,"Supervisor inbox")
         page.set_viewport_size({"width":390,"height":844})
         page.locator(".request-row [data-action=record]").first.click()
@@ -241,9 +256,21 @@ def main():
             return title && meta ? +meta.getAttribute('x') - +title.getAttribute('x') - title.getComputedTextLength() : null;
         }""")
         assert positions is not None and 2 <= positions <= 14, positions
+        pdf_bundle = re.compile(r"/assets/print-pdf-[A-Z0-9]+\.js$")
+        stalled_pdf = []
+        page.route(pdf_bundle, stalled_pdf.append)
         page.locator("#print-preview [data-action=download-print]").click()
         with page.expect_download() as pending:
-            page.get_by_role("alertdialog").get_by_role("button", name="Download PDF").click()
+            download = page.get_by_role("alertdialog", name="Download PDF?")
+            with page.expect_request(pdf_bundle):
+                download.get_by_role("button", name="Download PDF").click()
+            preparing_pdf = download.get_by_role("button", name="Preparing PDF…")
+            preparing_pdf.wait_for()
+            assert preparing_pdf.is_disabled()
+            assert download.get_by_role("button", name="Cancel").is_disabled()
+            assert len(stalled_pdf) == 1
+            stalled_pdf[0].continue_()
+        page.unroute(pdf_bundle)
         subprocess.run(["node", "--input-type=module", "-e",
             "import fs from 'node:fs'; import assert from 'node:assert/strict'; import { PDFDocument } from 'pdf-lib'; "
             "const pdf = await PDFDocument.load(fs.readFileSync(process.argv[1])); "

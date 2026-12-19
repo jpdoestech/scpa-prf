@@ -24,6 +24,7 @@ rather than copying a screen wholesale.
 | Session-scoped list state | rememberList, goList | Per-list filter/search/sort/page/scroll; cleared on account transition; no private browser storage |
 | Scoped finder | openWorkspaceFinder | Account menu and Ctrl/Cmd+K, authorized navigation, limited results, existing dirty-form guard |
 | Live list refresh | refreshList, refresh preference | Manual refresh; opt-out background refresh; retains existing records on failure; focused controls protected |
+| Loading and confirmations | loadingPanel, showButtonProgress, optionDialog | Contextual loading while reading, explicit pending action with duplicate prevention while writing, and inline retry feedback |
 | User-selected landing | ux.landing, start | Approval-first default; fallback when chosen destination unavailable |
 | In-app approval notification center | refreshApprovalCount, notifications | Actual pending count, agency notification opens tagged transactions; not background push |
 

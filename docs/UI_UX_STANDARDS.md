@@ -73,6 +73,15 @@ Apply these rules to all future screens, including account and agency workspaces
   validation, and explicit confirmations. Reasons remain mandatory where required.
 - Use shared native dialogs, popovers and notices; trap/restore focus and prevent
   duplicate mutations. Do not confirm harmless search or navigation.
+- Describe the specific operation while data loads or a transaction is pending.
+  Use skeleton rows for an empty list and keep existing results visible during
+  refresh. Make confirmation actions explicit, keep Cancel reachable, and show
+  save errors inside the dialog so users can retry.
+- Put in-app Notifications beside the account avatar as an accessible bell with
+  the current count. Keep Device notifications in the account menu for opt-in.
+- Reserve translucent surfaces for the mobile navigation and nearby controls.
+  Keep forms, record content and confirmation text on solid surfaces. Maintain
+  the selected state and contrast in Dark mode and with reduced transparency.
 - Super Admin manages Users and settings; request work remains through Use
   another account, enforcing Read/Edit mode. Keep branch/department scope, roles,
   routing, delegation, skip/override, staffing, employee history, print/export,

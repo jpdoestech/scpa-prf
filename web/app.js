@@ -59,6 +59,38 @@ const button = (name, label, style, glyph, attrs = '') =>
 const backButton = (action, label) => button(action, `<span class="back-label">${label}</span>`, 'secondary back', 'back', `aria-label="${escape(label)}" title="${escape(label)}"`);
 const submitButton = (label, glyph, style = 'primary') =>
   `<button class="button ${style}" type="submit" data-mutation>${icon(glyph)}${label}</button>`;
+const spinner = '<span class="progress-spinner" aria-hidden="true"></span>';
+const progress = message => `<p class="operation-progress" role="status">${spinner}<span>${escape(message)}</span></p>`;
+const loadingPanel = (message, rows = 0) => `<div class="loading-panel">${progress(message)}${rows
+  ? `<div class="list-skeleton" aria-hidden="true">${'<span></span>'.repeat(rows)}</div>` : ''}</div>`;
+
+function pendingLabel(label) {
+  const verb = label.trim().split(' ')[0];
+  const state = {
+    Activate:'Activating', Add:'Adding', Approve:'Approving', Change:'Updating', Confirm:'Saving assignment', Copy:'Copying',
+    Create:'Creating', Deactivate:'Deactivating', Delete:'Deleting', Disable:'Disabling',
+    Disapprove:'Disapproving', Download:'Preparing download', Enable:'Enabling', Exit:'Closing account view',
+    Find:'Searching', Import:'Importing', Open:'Opening', Record:'Recording', Remove:'Removing', Rename:'Renaming', Reset:'Resetting password',
+    Resubmit:'Resubmitting', Return:'Returning for correction', Save:'Saving', Search:'Searching',
+    Send:'Sending', Sign:label === 'Sign out' ? 'Signing out' : 'Signing in', Submit:'Submitting', Update:'Updating',
+  }[verb];
+  return `${state ?? 'Applying changes'}…`;
+}
+
+function showButtonProgress(control, message) {
+  if (!control?.matches('button')) return () => {};
+  const original = [...control.childNodes];
+  const label = document.createElement('span');
+  label.className = 'pending-button-label';
+  label.textContent = message;
+  control.setAttribute('aria-busy', 'true');
+  control.innerHTML = spinner;
+  control.append(label);
+  return () => {
+    control.replaceChildren(...original);
+    control.removeAttribute('aria-busy');
+  };
+}
 const badge = status => `<span class="badge ${escape(status)}">${escape(statuses[status])}</span>`;
 const initials = name => name.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase()).join('');
 
@@ -169,7 +201,14 @@ function renderApprovalCount() {
   const message = approvalCount === 1 ? '1 request awaiting your approval' : `${approvalCount} requests awaiting your approval`;
   const summary = document.getElementById('pending-approval-summary');
   const description = agencyUnreadCount ? `${message}. ${agencyUnreadCount} new agency requests.` : message;
-  for (const notification of document.querySelectorAll('[data-action="notifications"]')) notification.setAttribute('aria-label', 'Notifications: ' + description);
+  const notification = app.querySelector('.account-notifications');
+  if (notification) {
+    const count = (approvalCountKnown ? approvalCount : 0) + agencyUnreadCount;
+    const marker = notification.querySelector('.pending-count');
+    marker.hidden = !count;
+    marker.textContent = navigationCount(count);
+    notification.setAttribute('aria-label', count ? `Notifications: ${description}` : 'Notifications');
+  }
   if (summary.textContent === description) return;
   badge.hidden = !approvalCount;
   badge.textContent = approvalCount ? navigationCount(approvalCount) : '';
@@ -245,8 +284,14 @@ function popupNotice(message = '', error = false, host = printPreview.hidden ? d
   viewport?.addEventListener('scroll', fit);
   window.addEventListener('resize', fit);
 }
-function markBusy(value) {
+let stopBusyProgress;
+function markBusy(value, control, message) {
   busy = value;
+  if (value && message) stopBusyProgress = showButtonProgress(control, message);
+  if (!value) {
+    stopBusyProgress?.();
+    stopBusyProgress = undefined;
+  }
   for (const node of app.querySelectorAll('[data-mutation]')) node.disabled = value;
   appTools.refresh();
 }
@@ -287,6 +332,8 @@ function renderFrame(content) {
   const section = ['detail', 'new'].includes(screen) ? screenOrigin : screen === 'options' ? optionOrigin?.mode
     : screen === 'drafts' ? 'requests' : screen === 'workforce-request' ? 'workforce' : screen === 'agency-users' ? 'admin' : screen;
   const approverNavigation = person.approver && !person.agency;
+  const notificationButton = approverNavigation ? button('notifications', '<span class="pending-count" aria-hidden="true" hidden></span>',
+    'secondary account-notifications', 'bell', 'aria-label="Notifications" title="Notifications" aria-haspopup="dialog"') : '';
   const nav = (name, label, glyph, mobileLabel = label) => `<button data-action="${name}" aria-label="${label}" title="${label}" ${section === name ? 'aria-current="page"' : ''}
     ${name === 'inbox' && approverNavigation ? 'aria-describedby="pending-approval-summary"' : ''}><span class="nav-icon">${icon(glyph)}</span><span class="nav-label">${label}</span>
     <span class="nav-mobile-label">${mobileLabel}</span>
@@ -308,7 +355,7 @@ function renderFrame(content) {
           .map(([key, label]) => `<option value="${key}" ${key === currentDemoRole() ? 'selected' : ''}>${label}</option>`).join('')}
       </select>${button('workspace-finder', '', 'secondary demo-settings', 'search', 'aria-label="Find across workspaces" aria-haspopup="dialog"')}
       ${button('settings', '', 'secondary demo-settings', 'sliders', 'aria-label="Settings" title="Settings" aria-haspopup="dialog"')}
-        <button class="button secondary demo-settings" type="button" data-pwa-action="settings" aria-label="App settings" title="App settings" aria-haspopup="dialog">${icon('download')}</button>` : `<details class="account-menu">
+        <button class="button secondary demo-settings" type="button" data-pwa-action="settings" aria-label="App settings" title="App settings" aria-haspopup="dialog">${icon('download')}</button>${notificationButton}` : `<details class="account-menu">
         <summary class="button secondary profile-button" aria-label="Account menu">
         <span class="avatar account-avatar" data-own-avatar aria-hidden="true">${avatarImage()}</span>
         <span class="account-name" data-own-name>${escape(person.name)}</span>${icon('next')}</summary>
@@ -320,12 +367,11 @@ function renderFrame(content) {
           ${button('workspace-finder', 'Find across workspaces', 'secondary', 'search', 'aria-haspopup="dialog"')}
           ${requestScreens.includes(screen) ? button('request-insights','Request insights','secondary','list','aria-haspopup="dialog"') : ''}
           ${!viewed && !person.superAdmin && !person.agency ? button('push-settings','Device notifications','secondary','bell','aria-haspopup="dialog"') : ''}
-          ${person.approver ? button('notifications', 'Notifications', 'secondary', 'bell', 'aria-haspopup="dialog"') : ''}
           ${button('settings', 'Settings', 'secondary', 'sliders', 'aria-haspopup="dialog"')}
           ${appToolsButton}
           ${viewed ? button('account-view-stop', 'Exit account view', 'secondary', 'back', 'aria-haspopup="dialog"') : ''}
         </div>
-      </details>
+      </details>${notificationButton}
         ${button('signout', '', 'secondary signout', 'exit', 'aria-label="Sign out" title="Sign out"')}`}
     </div></header>
   </aside><div class="page${inReadMode() ? ' account-view-read' : ''}" data-density="${compact ? 'compact' : 'comfortable'}" data-register="${ux.register}" data-dates="${ux.dates}" data-branch-column="${ux.branchColumn}" data-needed-column="${ux.neededColumn}">
@@ -686,7 +732,7 @@ function listView() {
       ${!mine ? '' : button('drafts', 'Drafts', 'secondary', 'archive')
         + (canStartRequest() ? button('new', '<span class="new-request-label">New request</span>', 'primary new-request-launch', 'plus', 'aria-label="New request" title="New request"') : '')}</div>
     </div>
-    ${queue ? `<div class="queue-summary panel"><div><span>Awaiting your decision</span><strong data-queue-count role="status">–</strong></div>${button('notifications','Notifications','secondary','bell','aria-haspopup="dialog"')}</div>` : ''}
+    ${queue ? '<div class="queue-summary panel"><div><span>Awaiting your decision</span><strong data-queue-count role="status">–</strong></div></div>' : ''}
     ${mine ? `<dl class="stats" aria-label="Request summary">${groups.map((label, i) =>
       `<div class="stat"><dt>${label}</dt><dd id="count-${i}">–</dd></div>`).join('')}</dl>` : ''}
     <section class="panel register ${mine ? '' : 'register-inbox'}" aria-label="${requestListTitle()}">
@@ -716,7 +762,7 @@ function listView() {
       </div>
       <span class="muted small" id="list-refresh-state" role="status"></span>
       <p id="applied-request-filters" class="applied-request-filters muted small" hidden></p>
-      <div id="request-list" aria-busy="true"><p class="sr-only" role="status">Loading requests…</p><div class="list-skeleton" aria-hidden="true"><span></span><span></span><span></span></div></div>
+      <div id="request-list" aria-busy="true">${loadingPanel(queue ? 'Loading your approval queue…' : transactions ? 'Loading request transactions…' : 'Loading your requests…', 3)}</div>
       ${pagination()}
     </section>`);
 }
@@ -770,12 +816,16 @@ function renderList() {
     </tr>`).join('')}</tbody></table>`;
 }
 
-async function refreshList({ silent = false } = {}) {
+async function refreshList({ silent = false, loading = 'Refreshing requests…' } = {}) {
   listController?.abort();
   const controller = listController = new AbortController();
   const revision = ++listRevision;
   const container = document.getElementById('request-list');
   container?.setAttribute('aria-busy', 'true');
+  const status = document.getElementById('list-refresh-state');
+  if (!silent && status && !container?.querySelector('.loading-panel')) {
+    status.innerHTML = `${spinner}<span>${escape(loading)}</span>`;
+  }
   try {
     const next = await dashboard({ mode: screen, id: person.id, branchIds: person.branchIds, status: filter, inboxStatus, search, page, rowsPerPage, sort: requestSort, signal: controller.signal });
     if (controller.signal.aborted || revision !== listRevision || !requestScreens.includes(screen)) return;
@@ -804,6 +854,7 @@ async function refreshList({ silent = false } = {}) {
       return;
     }
     const target = document.querySelector('#request-list');
+    if (status) status.textContent = '';
     if (target) target.innerHTML = `<div class="empty">Unable to load requests. ${button('retry-list', 'Try again', 'secondary', 'retry')}</div>`;
     const footer = app.querySelector('.pagination');
     if (footer) footer.hidden = true;
@@ -876,6 +927,7 @@ async function goList(mode = 'requests', restore = false, initial, overrideState
 async function openApproverWorkspace() {
   const revision = ++routeRevision;
   listController?.abort();
+  renderFrame(loadingPanel('Checking for requests awaiting your decision…', 2));
   const controller = listController = new AbortController();
   let queue;
   try {
@@ -894,7 +946,7 @@ async function openDrafts(message = '') {
   screen = 'drafts';
   const header = `<div class="heading register-heading request-heading"><h1 tabindex="-1">Drafts</h1>
     ${backButton('requests', 'Back to requests')}</div>`;
-  renderFrame(`${header}<p class="empty" role="status">Loading drafts…</p>`);
+  renderFrame(`${header}${loadingPanel('Loading private drafts…', 2)}`);
   window.scrollTo(0, 0);
   try {
     const rows = await listDrafts();
@@ -1193,6 +1245,8 @@ async function refreshClientUsers() {
   const controller = userPageController = new AbortController();
   const revision = routeRevision;
   rows.setAttribute('aria-busy', 'true');
+  const count = document.getElementById('user-count');
+  if (count && !rows.querySelector('.loading-panel')) count.textContent = 'Updating user results…';
   try {
     const { accounts, total } = await userPage('client', adminSearch, adminRole, clientUserPage * directoryPageSize,
       directoryPageSize, controller.signal);
@@ -1241,7 +1295,7 @@ async function openClientUsers(message, focusTab) {
         <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Account</th>${canManageScpaUsers() ? '<th scope="col" role="columnheader">Role</th>' : ''}
           <th scope="col" role="columnheader">Branches</th>${canManageScpaUsers() ? '<th scope="col" role="columnheader">PRF access</th>' : ''}
           <th scope="col" role="columnheader" class="data-action">Action</th></tr></thead>
-        <tbody id="user-results" role="rowgroup"><tr><td colspan="5" class="empty">Loading accounts…</td></tr></tbody>
+        <tbody id="user-results" role="rowgroup"><tr><td colspan="5">${loadingPanel('Loading client users…', 2)}</td></tr></tbody>
       </table><div id="user-pagination"></div>
     </section></div>`);
   await refreshClientUsers();
@@ -1267,7 +1321,7 @@ async function openAdmin(view = '', message = '', focusTab = false) {
   screen = 'admin';
   if (!adminDirectory) {
     renderFrame(`<div class="heading"><h1 tabindex="-1">Users</h1></div>${usersTabs('scpa')}
-      <div ${usersPanelAttrs('scpa')}><p class="empty" role="status">Loading accounts…</p></div>`);
+      <div ${usersPanelAttrs('scpa')}>${loadingPanel('Loading user account…')}</div>`);
     if (focusTab) document.getElementById('users-tab-scpa')?.focus({ preventScroll: true });
   }
   try {
@@ -1359,7 +1413,7 @@ async function openPrfRecords(period = 'all', value = '', offset = 0, message = 
         `<option value="${key}"${period === key ? ' selected' : ''}>${label}</option>`).join('')}</select>`)}
       <div id="prf-period-field">${prfPeriodField(period, value)}</div>
       ${submitButton('Show records', 'search', 'secondary')}
-    </form></section><section id="prf-record-results" class="panel" aria-label="PRF records" aria-busy="true"><p class="empty" role="status">Loading PRF records…</p></section>`);
+    </form></section><section id="prf-record-results" class="panel" aria-label="PRF records" aria-busy="true">${loadingPanel('Finding PRFs for the selected dates…', 2)}</section>`);
   if (!offset) window.scrollTo(0, 0);
   app.querySelector('h1')?.focus({ preventScroll: true });
   try {
@@ -1408,7 +1462,7 @@ async function deletePrfRecords(target, byPeriod) {
   const confirmed = await optionDialog(`Permanently delete ${label}?`, `<div id="option-dialog-description" class="prf-delete-description">
     <div class="prf-delete-summary"><strong>${byPeriod ? 'All matches' : 'Selected records'}</strong><span>${escape(review.scope)}</span></div>
     <p>This removes ${byPeriod ? 'all matching' : 'the selected'} PRFs and their approval and correction history from the app.</p></div>
-    ${optionDialogFooter('delete', `Delete ${label}`, 'close', true)}`, target, { compact: true, save: () => adminAccounts({
+    ${optionDialogFooter('delete', `Delete ${label}`, 'trash', true)}`, target, { compact: true, confirmationIcon:'trash', save: () => adminAccounts({
       action: 'delete-prf-records', ...(byPeriod ? review.range : { request_ids: ids }),
       expected_count: count, shown_at: review.shown_at, confirmed: true,
     }) });
@@ -1771,7 +1825,7 @@ async function openRecord(id, origin = screenOrigin, message = '') {
   screen = 'detail';
   screenOrigin = origin;
   if (!detail || detail.row.id !== id) {
-    renderFrame('<p class="empty" role="status">Loading request…</p>');
+    renderFrame(`${backButton('back', requestBackLabel(origin))}${loadingPanel('Opening request details…', 2)}`);
     window.scrollTo(0, 0);
   }
   try {
@@ -1823,13 +1877,20 @@ const optionActions = {
 
 let optionDialogSequence = 0;
 
-function optionDialog(title, content, launcher, { sheet = false, compact = false, directoryOption = false, save, confirmation, validate, alert = Boolean(save) } = {}) {
+function optionDialog(title, content, launcher, { sheet = false, compact = false, directoryOption = false, save, confirmation, validate, alert = Boolean(save), confirmationIcon, subject, pending } = {}) {
   const dialog = document.createElement('dialog');
   dialog.className = `option-dialog${sheet ? ' option-action-sheet' : ''}${compact ? ' option-compact-dialog' : ''}${directoryOption ? ' directory-option-dialog' : ''}`;
   const dialogId = 'option-dialog-' + ++optionDialogSequence;
   dialog.setAttribute('aria-labelledby', dialogId + '-title');
-  dialog.innerHTML = `<form method="dialog"><h2 id="${dialogId}-title">${escape(title)}</h2>${content}</form>`;
+  const heading = `<h2 id="${dialogId}-title">${escape(title)}</h2>`;
+  dialog.innerHTML = `<form method="dialog">${confirmationIcon ? `<header class="confirmation-header">
+    <span class="confirmation-icon">${icon(confirmationIcon)}</span><div>${heading}${subject ? `<p>${escape(subject)}</p>` : ''}</div></header>` : heading}${content}</form>`;
   const form = dialog.querySelector('form');
+  if (confirmationIcon) {
+    dialog.classList.add('transaction-confirmation');
+    if (form.querySelector('.option-confirm-delete')) dialog.classList.add('confirmation-danger');
+    if (confirmationIcon === 'enter' || confirmationIcon === 'exit') dialog.classList.add('session-confirmation');
+  }
   if (form.querySelector('.account-picker-options')) dialog.classList.add('account-picker-dialog');
   const accountDirectory = form.querySelector('select[data-search-select="directory"]');
   if (accountDirectory) dialog.classList.add('account-directory-dialog');
@@ -1906,6 +1967,15 @@ function optionDialog(title, content, launcher, { sheet = false, compact = false
   let savedValue;
   if (save) {
     const submit = form.querySelector('button[type="submit"]');
+    const pendingMessage = pending ?? pendingLabel(submit.textContent);
+    const status = document.createElement('p');
+    status.className = 'dialog-operation-status';
+    status.setAttribute('role', 'status');
+    (submit.closest('.option-dialog-footer') ?? submit).before(status);
+    const errorMessage = document.createElement('p');
+    errorMessage.className = 'dialog-operation-error';
+    errorMessage.setAttribute('role', 'alert');
+    status.after(errorMessage);
     const updateAvailability = () => { submit.disabled = saving || Boolean(accountDirectory && !accountDirectory.value); };
     if (accountDirectory) {
       accountDirectory.addEventListener('change', updateAvailability);
@@ -1916,6 +1986,7 @@ function optionDialog(title, content, launcher, { sheet = false, compact = false
       event.preventDefault();
       if (submit.disabled || saving || (validate && !validate(form))) return;
       saving = true;
+      let restoreProgress;
       try {
         if (confirmation) {
           const details = typeof confirmation === 'function' ? confirmation(form) : confirmation;
@@ -1923,15 +1994,18 @@ function optionDialog(title, content, launcher, { sheet = false, compact = false
         }
         submit.disabled = cancel.disabled = true;
         if (noticePopup?.parentNode === dialog) dismissNotice();
-        form.setAttribute('aria-busy', 'true');
+        errorMessage.textContent = '';
+        status.textContent = pendingMessage;
+        restoreProgress = showButtonProgress(submit, pendingMessage);
         savedValue = await save(form);
         dialog.close('saved');
       } catch (err) {
-        popupNotice(err.message, true, dialog);
+        errorMessage.textContent = err.message;
       } finally {
+        restoreProgress?.();
+        status.textContent = '';
         saving = cancel.disabled = false;
         updateAvailability();
-        form.removeAttribute('aria-busy');
       }
     });
   }
@@ -1966,13 +2040,13 @@ function optionDialogFooter(action, label, glyph, destructive = false, focusCanc
 
 let confirmingTransaction = false;
 
-async function confirmTransaction({ title, message, label, glyph = 'check', destructive = false }, launcher, save) {
+async function confirmTransaction({ title, message, label, glyph = 'check', destructive = false, subject, pending }, launcher, save) {
   if (confirmingTransaction) return false;
   confirmingTransaction = true;
   try {
     return Boolean(await optionDialog(title,
       `<p id="option-dialog-description">${escape(message)}</p>${optionDialogFooter('confirm', label, glyph, destructive)}`,
-      launcher, { compact: true, alert: true, save }));
+      launcher, { compact: true, alert: true, save, confirmationIcon: glyph, subject, pending }));
   } finally {
     confirmingTransaction = false;
   }
@@ -1982,7 +2056,8 @@ function confirmOption(action, name, launcher, save, updatedName) {
   const { label, icon: glyph, message } = optionActions[action];
   const subject = updatedName === undefined ? `“${name}”` : `“${name}” to “${updatedName}”`;
   return optionDialog(`${label} this option?`, `<p id="option-dialog-description">
-    <strong>${escape(subject)}</strong> ${message}</p>${optionDialogFooter(action, label, glyph, action === 'delete')}`, launcher, { save, compact: true, directoryOption: true });
+    <strong>${escape(subject)}</strong> ${message}</p>${optionDialogFooter(action, label, glyph, action === 'delete')}`, launcher,
+    { save, compact: true, directoryOption: true, confirmationIcon: action === 'delete' ? 'trash' : glyph });
 }
 
 async function manageOption(target, option) {
@@ -2034,7 +2109,7 @@ async function openRequestOptions(message = '', focusTab = false, focusEntry = '
         aria-controls="option-panel" aria-selected="${kind === optionKind}" tabindex="${kind === optionKind ? 0 : -1}"`)).join('')}</div>`;
   const scroll = message ? window.scrollY : 0;
   const panelAttrs = `id="option-panel" role="tabpanel" aria-labelledby="option-tab-${optionKind}"`;
-  renderFrame(`${heading}<div ${panelAttrs}><p class="empty" role="status">Loading request options…</p></div>`);
+  renderFrame(`${heading}<div ${panelAttrs}>${loadingPanel('Loading request options…', 2)}</div>`);
   if (focusTab) app.querySelector('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
   try {
     const options = await optionDirectory(optionKind);
@@ -2073,7 +2148,7 @@ async function openRequestOptions(message = '', focusTab = false, focusEntry = '
 
 async function loadRequestOptions(back, retry, render) {
   const revision = ++routeRevision;
-  renderFrame(`${back}<p class="empty" role="status">Loading request options…</p>`);
+  renderFrame(`${back}${loadingPanel('Getting branch and request options ready…')}`);
   window.scrollTo(0, 0);
   try {
     const options = await requestOptions();
@@ -2099,6 +2174,7 @@ async function loadRequestStaffing(id, revision = routeRevision) {
   if (!canAccessEmployees()) return;
   const region = document.getElementById('request-staffing');
   if (!region) return;
+  if (detail?.row.status === 'approved') region.innerHTML = progress('Loading assigned employees…');
   try {
     const [next, workforce] = await Promise.all([workforceView('request', id), loadWorkforceControls()]);
     if (revision !== routeRevision || !region.isConnected) return;
@@ -2123,7 +2199,11 @@ async function openWorkforce(requestId = '', message = '', { searchFocus = false
     app.querySelector('h1')?.focus({ preventScroll: true });
     return;
   }
-  if (!workforceData || requestId) renderFrame('<p class="empty" role="status">Loading workforce records…</p>');
+  if (!workforceData || requestId || !app.querySelector('#workforce-search')) {
+    renderFrame(loadingPanel(requestId ? 'Loading staffing for this request…' : 'Loading employees and staffing…', 2));
+  } else if (!app.querySelector('#workforce-search + .operation-progress')) {
+    app.querySelector('#workforce-search').insertAdjacentHTML('afterend', progress('Updating employees and staffing…'));
+  }
   try {
     const [data, workforce] = await Promise.all([
       requestId ? workforceView('request', requestId)
@@ -2168,7 +2248,7 @@ async function openAgencyUsers({ focusTab = false, savedId, message = '' } = {})
   const revision = ++routeRevision;
   screen = 'agency-users';
   renderFrame(`<div class="heading register-heading users-heading"><h1 tabindex="-1">Users</h1></div>${usersTabs('agency')}
-    <div ${usersPanelAttrs('agency')} data-agency-users><p class="empty" role="status">Loading agency users…</p></div>`);
+    <div ${usersPanelAttrs('agency')} data-agency-users>${loadingPanel('Loading agency users…', 2)}</div>`);
   const heading = app.querySelector('h1');
   const panel = app.querySelector('[data-agency-users]');
   (focusTab ? document.getElementById('users-tab-agency') : heading)?.focus({ preventScroll: true });
@@ -2245,7 +2325,7 @@ async function handleWorkforceAction(target) {
 // Drop cached records and in-flight results before applying another account's access.
 async function restartAccountView() {
   app.setAttribute('aria-busy', 'true');
-  app.innerHTML = '<p class="loading" role="status">Loading account…</p>';
+  app.innerHTML = loadingPanel('Opening account workspace…');
   ++routeRevision;
   ++listRevision;
   clearTimeout(searchTimer);
@@ -2403,13 +2483,13 @@ app.addEventListener('change', async e => {
     requestSort = target.value;
     page = 0;
     clearTimeout(searchTimer);
-    await refreshList();
+    await refreshList({ loading:'Sorting requests…' });
   } else if (target.id === 'filter' || target.id === 'inbox-status') {
     if (target.id === 'filter') filter = target.value;
     else inboxStatus = target.value;
     page = 0;
     clearTimeout(searchTimer);
-    await refreshList();
+    await refreshList({ loading:'Applying request filters…' });
   } else if (target.id === 'user-role-filter') {
     adminRole = target.value;
     clientUserPage = 0;
@@ -2507,7 +2587,7 @@ app.addEventListener('input', e => {
   listController?.abort();
   page = 0;
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(refreshList, 220);
+  searchTimer = setTimeout(() => refreshList({ loading:'Searching requests…' }), 220);
 });
 document.addEventListener('keydown', e => {
   if (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey
@@ -2558,8 +2638,8 @@ app.addEventListener('click', async e => {
   const hasRequestChanges = (screen === 'new' && requestDirty) || hasReviewChanges;
   if (hasRequestChanges && [...requestScreens, 'back', 'admin', 'profile', 'revise', 'workforce', 'drafts', 'split-record', 'notifications'].includes(action)) {
     const title = hasReviewChanges ? 'Discard review changes?' : 'Discard request changes?';
-    const discard = await optionDialog(title, `<p id="option-dialog-description">Your unsaved changes will be lost.</p>
-      ${optionDialogFooter('discard', 'Discard changes', 'close', true)}`, launcher, { alert: true });
+    const discard = await confirmTransaction({ title, message:'Your unsaved changes will be lost.',
+      label:'Discard changes', glyph:'close', destructive:true }, launcher);
     if (!discard) return;
   }
   const leavingProfile = screen === 'profile' && [...requestScreens, 'close-profile', 'admin', 'signout', 'workforce'].includes(action);
@@ -2569,8 +2649,8 @@ app.addEventListener('click', async e => {
     [...app.querySelectorAll('#profile-password input')].some(input => input.value)
   );
   if (action !== 'signout' && (profileChanged || (adminDirty && [...requestScreens, 'admin', 'profile', 'workforce'].includes(action)))) {
-    const discard = await optionDialog('Discard account changes?', `<p id="option-dialog-description">Your unsaved changes will be lost.</p>
-      ${optionDialogFooter('discard', 'Discard changes', 'close', true)}`, launcher, { alert: true });
+    const discard = await confirmTransaction({ title:'Discard account changes?', message:'Your unsaved changes will be lost.',
+      label:'Discard changes', glyph:'close', destructive:true }, launcher);
     if (!discard) return;
     adminDirty = false;
   }
@@ -2772,8 +2852,8 @@ app.addEventListener('click', async e => {
     if (!account || account.superAdmin) return;
     const confirmed = await optionDialog('Permanently delete this account?', `<p id="option-dialog-description">
       <strong>${escape(account.email || account.name)}</strong> will lose sign-in and branch access. This can’t be undone.</p>
-      ${optionDialogFooter('delete', 'Delete account', 'close', true)}`, target,
-      { save: () => adminAccounts({ action: 'delete', account_id: id }) });
+      ${optionDialogFooter('delete', 'Delete account', 'trash', true)}`, target,
+      { confirmationIcon:'trash', save: () => adminAccounts({ action: 'delete', account_id: id }) });
     if (confirmed) {
       adminDirectory = null;
       adminDirty = false;
@@ -2835,7 +2915,7 @@ app.addEventListener('click', async e => {
       title: 'Save private draft?', message: 'Only you can see it. The draft expires 30 days after this save.',
       label: 'Save draft', glyph: 'archive',
     }, target)) return;
-    markBusy(true);
+    markBusy(true, target, 'Saving draft…');
     try {
       draft = await saveDraft({ id: pendingId, form: requestFormValues(new FormData(form), form), version: draft?.version });
       requestDirty = false;
@@ -2870,7 +2950,7 @@ app.addEventListener('click', async e => {
     footer.querySelectorAll('.page-step').forEach(step => { step.disabled = true; });
     page = Math.max(0, page + (action === 'next' ? 1 : -1));
     clearTimeout(searchTimer);
-    await refreshList();
+    await refreshList({ loading:'Loading request page…' });
     if (footer.isConnected && !footer.hidden && [document.body, target].includes(document.activeElement)) {
       const step = target.disabled ? footer.querySelector('.page-step:not(:disabled)') : target;
       if (step) step.focus({ preventScroll: true });
@@ -2878,7 +2958,7 @@ app.addEventListener('click', async e => {
     }
   } else if (action === 'signout') {
     const signedOut = await confirmTransaction({
-      title: 'Sign out?', label: 'Sign out', glyph: 'exit',
+      title: 'Sign out?', label: 'Sign out', glyph: 'exit', subject:person?.name ?? accountUser?.email,
       message: hasRequestChanges || profileChanged || adminDirty
         ? 'You will sign out on this device and lose your unsaved changes.'
         : 'This will end your session on this device.',
@@ -2927,7 +3007,7 @@ app.addEventListener('click', async e => {
     renderLogin();
   } else if (action === 'export') {
     try {
-      markBusy(true);
+      markBusy(true, target, 'Preparing PRF…');
       const { row, events } = detail;
       const [settings, tools] = await Promise.all([printSettings(), import('./print.js')]);
       printTools = tools;
@@ -2966,6 +3046,7 @@ printPreview.querySelector('.print-controls').innerHTML = `<div class="heading r
       ${button('download-print', 'Download', 'secondary', 'download', 'disabled')}
       ${button('copy-print', 'Copy image', 'secondary', 'copy', `disabled ${canCopyImage ? '' : 'hidden'}`)}
     </div>
+    <p id="print-progress" class="operation-progress" role="status"></p>
     <p class="print-phone-help muted small">You can also use your browser’s Share menu and choose Print.</p>
   </section>`;
 const printDownload = printPreview.querySelector('[data-action="download-print"]');
@@ -2975,12 +3056,14 @@ const printTemplateSelect = document.getElementById('print-template-choice');
 const printPaperSize = document.getElementById('print-paper-size');
 const printButton = printPreview.querySelector('[data-action="send-to-printer"]');
 const closePrintButton = printPreview.querySelector('[data-action="close-print"]');
+const printProgress = document.getElementById('print-progress');
 enhanceSelects(printPreview);
 
 function loadPrintImages(preview) {
   const prepared = preview.prepared;
   preview.layer = null;
   printDownload.disabled = copyImageButton.disabled = true;
+  printProgress.innerHTML = `${spinner}<span>Preparing export options…</span>`;
   void printTools.preparePrintImage(prepared.sections).then(layer => {
     if (printReturn !== preview || preview.prepared !== prepared) return;
     preview.layer = layer;
@@ -2988,6 +3071,8 @@ function loadPrintImages(preview) {
     copyImageButton.disabled = !canCopyImage;
   }).catch(() => {
     if (printReturn === preview && preview.prepared === prepared) popupNotice('Could not prepare the download. Printing is still available.', true);
+  }).finally(() => {
+    if (printReturn === preview && preview.prepared === prepared && !printPaperSize.disabled) printProgress.replaceChildren();
   });
 }
 
@@ -2997,6 +3082,7 @@ async function updatePrintLayout(event) {
   const size = printPaperSize.value;
   if (!preview?.templates.includes(template) || (template === preview.template && size === preview.paper)) return;
   printTemplateSelect.disabled = printPaperSize.disabled = printButton.disabled = closePrintButton.disabled = true;
+  printProgress.innerHTML = `${spinner}<span>Updating print layout…</span>`;
   syncScrollControls();
   printDownload.disabled = copyImageButton.disabled = true;
   popupNotice();
@@ -3006,6 +3092,7 @@ async function updatePrintLayout(event) {
     preview.paper = paper = size;
     loadPrintImages(preview);
   } catch (error) {
+    printProgress.replaceChildren();
     printTemplateSelect.value = preview.template;
     printPaperSize.value = preview.paper;
     syncTapSelect(printPaperSize);
@@ -3048,7 +3135,7 @@ async function downloadPreparedPrf(preview, format) {
     link.click();
     link.remove();
   } catch {
-    if (printReturn === preview) popupNotice(`Could not download the ${format.toUpperCase()}. Printing is still available.`, true);
+    throw new Error(`Could not download the ${format.toUpperCase()}. Printing is still available.`);
   } finally {
     preview.downloading = false;
     if (printReturn === preview) {
@@ -3071,7 +3158,7 @@ async function copyPreparedPrf(preview) {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })]);
     if (printReturn === preview) popupNotice('PRF image copied.');
   } catch {
-    if (printReturn === preview) popupNotice('Could not copy the image. Choose PNG under Download as to save a copy.', true);
+    throw new Error('Could not copy the image. Choose PNG under Download as to save a copy.');
   }
 }
 
@@ -3090,7 +3177,7 @@ printPreview.addEventListener('click', async event => {
     const format = printDownloadFormat.value;
     const type = format.toUpperCase();
     await confirmTransaction({
-      title: `Download ${type}?`, message: `Save a ${type} copy of this PRF to this device.`, label: `Download ${type}`, glyph: 'download',
+      title: `Download ${type}?`, message: `Save a ${type} copy of this PRF to this device.`, label: `Download ${type}`, glyph: 'download', pending:`Preparing ${type}…`,
     }, target, () => downloadPreparedPrf(preview, format));
   } else if (action === 'copy-print' && preview.layer) {
     await confirmTransaction({
@@ -3100,6 +3187,7 @@ printPreview.addEventListener('click', async event => {
     printPreview.hidden = true;
     app.hidden = false;
     document.getElementById('print-root').replaceChildren();
+    printProgress.replaceChildren();
     document.getElementById('print-paper')?.remove();
     printReturn.button.focus({ preventScroll: true });
     window.scrollTo(0, printReturn.scroll);
@@ -3145,24 +3233,26 @@ app.addEventListener('submit', async event => {
     return;
   }
   let started = false;
-  const confirm = async (title, message, label, glyph = 'check') => {
-    if (!await confirmTransaction({ title, message, label, glyph }, event.submitter ?? document.activeElement)) return false;
+  const confirm = async (title, message, label, glyph = 'check', options = {}) => {
+    const control = event.submitter ?? document.activeElement;
+    if (!await confirmTransaction({ title, message, label, glyph, ...options }, control)) return false;
     started = true;
-    markBusy(true);
+    markBusy(true, control, options.pending ?? pendingLabel(label));
     popupNotice();
     return true;
   };
   try {
     if (form.id === 'login-form') {
       const email = values.email.trim().toLowerCase();
-      if (!await confirm('Sign in?', `Sign in to Personnel Requests as ${email} on this device.`, 'Sign in', 'enter')) return;
       showLoginError();
-      const { error } = await supabase.auth.signInWithPassword({ email, password: values.password });
-      if (error) throw error;
+      const signedIn = await confirmTransaction({ title:'Sign in?', message:'Open the portal on this device.',
+        label:'Sign in', glyph:'enter', subject:email }, event.submitter ?? document.activeElement, async () => {
+        const { error } = await supabase.auth.signInWithPassword({ email, password: values.password });
+        if (error) throw new Error(error.code === 'invalid_credentials' ? 'Email or password is incorrect.' : error.message);
+      });
+      if (!signedIn) return;
       app.setAttribute('aria-busy', 'true');
-      app.innerHTML = '<p class="loading" role="status">Loading your account…</p>';
-      markBusy(false);
-      started = false;
+      app.innerHTML = loadingPanel('Opening your workspace…');
       await start();
     } else if (form.id === 'profile-name' && accountUser) {
       const name = values.display_name.trim();
@@ -3240,7 +3330,7 @@ app.addEventListener('submit', async event => {
       const label = editingPending ? 'Save request changes' : edit ? 'Resubmit request' : autoApprove ? 'Submit and approve' : 'Submit request';
       const messageText = autoApprove ? 'This HRD request will be approved immediately and receive its PRF number.'
         : editingPending ? 'Save the updated details to this PRF.' : 'Send this PRF into its approval workflow.';
-      if (!await confirm(label + '?', messageText, label, 'send')) return;
+      if (!await confirm(label + '?', messageText, label, 'send', { subject:values.position })) return;
       const row = draft
         ? await submitDraft({ id: draft.id, form: values, version: draft.version })
         : await submit({ id: pendingId, form: values, version: edit?.version });
@@ -3256,11 +3346,13 @@ app.addEventListener('submit', async event => {
       const decisionConfirmation = {
         approve: ['Approve this request?', 'Record this approval and continue the PRF workflow.', 'Approve request'],
         approve_skip_supervisor: ['Send this request directly to HRD?', 'This records your approval and your reason for skipping Recruitment Supervisor review. HRD must still give final approval.', 'Approve and send to HRD', 'send'],
-        return: ['Return for correction?', 'Send the PRF back to the requester with your reason.', 'Return request'],
-        disapprove: ['Disapprove this request?', 'Close the PRF and record your reason in its timeline.', 'Disapprove request'],
+        return: ['Return for correction?', 'Send the PRF back to the requester with your reason.', 'Return request', 'back'],
+        disapprove: ['Disapprove this request?', 'Close the PRF and record your reason in its timeline.', 'Disapprove request', 'close'],
         override: ['Approve with override?', `This finalizes the PRF and skips ${skippedApproval(request, person.id)} approval. Your reason will appear in the timeline.`, 'Approve with override'],
       }[values.decision];
-      if (!decisionConfirmation || !await confirm(...decisionConfirmation)) return;
+      if (!decisionConfirmation) return;
+      const [title, message, label, glyph] = decisionConfirmation;
+      if (!await confirm(title, message, label, glyph, { subject:request.form.position, destructive:values.decision === 'disapprove' })) return;
       const row = await decide({ id: request.id, version: request.version, decision: values.decision, note: values.note });
       void refreshApprovalCount(true);
       await openRecord(row.id, screenOrigin, override ? 'Approval override recorded.' : 'Decision recorded.');
