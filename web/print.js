@@ -377,11 +377,12 @@ function postApprovalSections(otherDetails, assignment, events, wrapped) {
     const entry = { line: eventTitle(event), heading: true, timeline: true, marker: true };
     const metadata = approvalTime(event.occurred_at) + ' PHT · ' + event.actor_name;
     if (wrapped) {
-      context.font = '9.5px ' + family;
-      const metadataX = left.end - context.measureText(metadata).width;
       context.font = 'bold 10px ' + family;
-      const titleEnd = left.x + 12 + context.measureText(entry.line).width;
-      if (metadataX >= titleEnd + 12) Object.assign(entry, { metadata, metadataX });
+      const metadataX = left.x + 12 + context.measureText(entry.line).width + 8;
+      context.font = '9.5px ' + family;
+      if (metadataX + context.measureText(metadata).width <= left.end) {
+        Object.assign(entry, { metadata, metadataX });
+      }
       context.font = '10px ' + family;
     }
     left.entries.push(entry);
