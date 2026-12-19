@@ -288,6 +288,8 @@ export const requestSorts = Object.freeze({
   oldest: { label: 'Oldest requested', column: 'submitted_at', ascending: true },
   number: { label: 'PRF number', column: 'number', ascending: true },
   status: { label: 'Status', column: 'status', ascending: true },
+  branch: { label: 'Branch', column: 'branch_name', ascending: true },
+  requester: { label: 'Requester', column: 'requester_name', ascending: true },
 });
 
 export async function dashboard({ mode, id, status, search, page, branchIds = [], rowsPerPage = pageSize, inboxStatus = '', sort = 'newest', signal }) {

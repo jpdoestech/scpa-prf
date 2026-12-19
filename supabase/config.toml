@@ -11,3 +11,6 @@ verify_jwt = false
 
 [functions.prf-account-view]
 verify_jwt = false
+
+[functions.prf-push]
+verify_jwt = false

@@ -20,9 +20,25 @@ rather than copying a screen wholesale.
 | PWA installation | pwa.js, sw.js | No private data service-worker caching; existing update/logout guards |
 | Paper export | print.js, print-pdf.js | A4 and Letter remain independent of interface theme |
 | Accessibility / focus | styles.css, UI_UX_STANDARDS.md | Single visible focus owner; no nested or unrelated borders; touch/keyboard, light/dark and validation regression |
-| Request list sorting / optional column | requestSorts, dashboard, .list-tools | Stable server sort before pagination, mobile retains all dates |
+| Request register controls | openRequestListChoices, requestSorts, dashboard | One-tap mobile status, scope and sort choices with stable sorting before pagination |
 | Session-scoped list state | rememberList, goList | Per-list filter/search/sort/page/scroll; cleared on account transition; no private browser storage |
-| Scoped finder and quick actions | openWorkspaceFinder | Ctrl/Cmd+K, authorized navigation, limited real request results, existing dirty-form guard |
+| Scoped finder | openWorkspaceFinder | Account menu and Ctrl/Cmd+K, authorized navigation, limited results, existing dirty-form guard |
 | Live list refresh | refreshList, refresh preference | Manual refresh; opt-out background refresh; retains existing records on failure; focused controls protected |
+| Loading and confirmations | loadingPanel, showButtonProgress, optionDialog | Contextual loading while reading, explicit pending action with duplicate prevention while writing, and inline retry feedback |
 | User-selected landing | ux.landing, start | Approval-first default; fallback when chosen destination unavailable |
 | In-app approval notification center | refreshApprovalCount, notifications | Actual pending count, agency notification opens tagged transactions; not background push |
+
+## Scoped directory finder and personal workspace insights
+
+Find uses the current navigation's authorized modules and bounded existing directory RPCs. Results show permitted names/labels only and take users to a filtered directory or authorized PRF detail. List shortcuts, desktop column visibility, sort and insights layout are optional. Counts are exact for the current authorized workspace, independent of pagination and list filters. No private data is placed in preferences.
+
+## Optional device notifications
+
+Use a dedicated opt-in setting, generic lock-screen content, a clear unsupported/unconfigured state, and explicit disable. Never request permission on initial load. Device subscriptions expire, are bound to a verified active session and are not valid in account view. Server checks current permissions and sends no PRF payload. Keep all in-app notifications available independently.
+
+## Print timeline layout
+
+Keep the Wrapped PRF event title, timestamp and actor together with a small
+inline gap. Wrap long metadata directly underneath the event at the same
+indent and keep event notes below it. Use the shared print renderer for preview,
+PDF, PNG and clipboard. Keep the Original template layout separate.

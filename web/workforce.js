@@ -74,8 +74,10 @@ export function workforceControls({ escape, icon, button, backButton, submitButt
   const title = label => `<div class="heading"><h1 tabindex="-1">${label}</h1></div>`;
   const save = (label, html, target, callback, buttonLabel = 'Save', mode = 'edit') => {
     const actionLabel = buttonLabel === 'Save' ? 'Save changes' : buttonLabel;
-    return optionDialog(label, `${html}${optionDialogFooter('save', buttonLabel, 'check')}`, target, {
+    const destructive = mode === 'confirmation';
+    return optionDialog(label, `${html}${optionDialogFooter('save', buttonLabel, destructive ? 'trash' : 'check', destructive)}`, target, {
       save: callback, alert: mode === 'confirmation',
+      confirmationIcon: destructive ? 'trash' : undefined,
       confirmation: mode === 'edit' ? form => form.elements.remove?.checked ? {
         title: 'Remove access rule?', message: 'The remaining role and user access rules will apply.', label: 'Remove rule', destructive: true,
       } : {
@@ -227,7 +229,7 @@ export function workforceControls({ escape, icon, button, backButton, submitButt
         return write(form.elements.remove?.checked ? 'delete_permission' : 'save_permission',
           { subject, fields: formData.getAll('fields'), actions: formData.getAll('actions'),
             can_open_workspace: formData.has('can_open_workspace') });
-      });
+      }, 'Save access rule');
   }
 
   async function edit(target, context, type = target.dataset.action) {
@@ -351,7 +353,8 @@ export function workforceControls({ escape, icon, button, backButton, submitButt
         branchInput + (type === 'workforce-status'
           ? select('status','Status',[['onboarding','Onboarding'],['active','Active'],['inactive','Inactive']],employee.status)
           : input('legacy_prf','Legacy PRF number','','text','required maxlength="80"') + input('effective_on','Effective date','','date'))
-        + remarks(data.can_share),target,form => saveEntry(type === 'workforce-status' ? 'status' : 'legacy',{employee_id:employeeId},form));
+        + remarks(data.can_share),target,form => saveEntry(type === 'workforce-status' ? 'status' : 'legacy',{employee_id:employeeId},form),
+        type === 'workforce-status' ? 'Update status' : 'Record PRF');
     }
     if (type === 'workforce-account') {
       const account = data.accounts.find(account => account.id === id);
@@ -363,7 +366,8 @@ export function workforceControls({ escape, icon, button, backButton, submitButt
           account?.role ?? 'agency_staff')
         + checks('branches','Assigned branches',branches(data),account?.branches)
         + (account ? check('active','Active account','yes',account.active) : ''),target,form =>
-          saveAgencyAccount({ ...values(form), branches:new FormData(form).getAll('branches'),active:Boolean(form.elements.active?.checked) },account?.id));
+          saveAgencyAccount({ ...values(form), branches:new FormData(form).getAll('branches'),active:Boolean(form.elements.active?.checked) },account?.id),
+        account ? 'Save agency account' : 'Create agency account');
     }
     if (!req) return null;
     const request_id = req.request.id;
@@ -373,9 +377,9 @@ export function workforceControls({ escape, icon, button, backButton, submitButt
       target,form => saveEntry('request_change',{request_id,deployment_id:id},form),'Send request');
     if (type === 'workforce-candidate') return save('Add private candidate',
       input('candidate_name','Candidate name','','text','required maxlength="160"') + remarks(false),
-      target,form => saveEntry('pool',{request_id},form));
+      target,form => saveEntry('pool',{request_id},form),'Add candidate');
     if (type === 'workforce-remove-candidate') return save('Remove candidate?',
-      '<p>This removes the candidate from the private shortlist.</p>',target,() => write('remove_candidate',{request_id,candidate_id:id}),'Remove candidate','confirmation');
+      '<p id="option-dialog-description">This removes the candidate from the private shortlist.</p>',target,() => write('remove_candidate',{request_id,candidate_id:id}),'Remove candidate','confirmation');
     if (type === 'workforce-deploy') {
       const change = req.changes.find(change => change.id === id);
       const found = await save('Find an employee',

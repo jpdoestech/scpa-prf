@@ -108,3 +108,104 @@ visibility versus complete mobile cards, guided progress, draft/submit,
 approval reason/confirmation and print preview. The demo cannot prove live
 PostgREST ordering or authenticated administration/employee/RLS behavior;
 staging and physical iOS/Android acceptance remain required.
+
+### Recommendation 10 follow-up (2026-12-19)
+
+Added permission-scoped directory finder, optional desktop columns and shortcuts, scoped workspace insights, and opt-in device notifications. Demo browser regression covers the new controls on 11 viewport sizes. Service-worker test verifies generic content and safe root navigation. Isolated PostgreSQL test exercises service-only table/RPC access, subscription ownership, branch/department restrictions, leasing and session removal. Live push delivery, Deno runtime, authenticated real-account directory and physical iOS/Android acceptance remain staging checks; no production migration or schedule was run from this audit.
+
+### Pre-merge staging regression (2026-12-19)
+
+Isolated PostgreSQL/PGlite replayed all 53 application migrations against synthetic
+accounts; Auth, Storage and Cron infrastructure were stubbed. Actual RPC and RLS
+checks passed for directory projections, role/branch isolation, submission,
+return, resubmission, officer/supervisor/HRD decisions, stale versions, mandatory
+reasons, PRF numbering, scoped push and session cleanup. A failing regression
+exposed a missed alert when a previously read coordinator request was resubmitted
+to an assigned officer; the new push eligibility predicate now includes current
+assigned pending officers, without changing request or approval mutations.
+
+Device settings now allow local unsubscribe when the push backend is unavailable;
+server cleanup is explicitly reported as unconfirmed if it fails. Account/route
+changes during notification permission and subscription are checked. The compiled
+worker contract test covers authentication, session validation, malformed input,
+provider restrictions, ownership, generic content, retry and removal. This is
+a mocked network/Deno test, not real provider delivery.
+
+Reproduce with `node tests/push-worker-audit.mjs`,
+`PGLITE_MODULE=/path/to/pglite/dist/index.js node tests/staging-audit.mjs` and
+`PGLITE_MODULE=/path/to/pglite/dist/index.js node tests/push-audit.mjs`.
+No production data, migrations, scheduler or secrets were changed.
+The protected Vercel preview and an isolated hosted Supabase staging project
+must still be verified with authorized synthetic users. Do not use production
+as staging; verify deployment, Auth, PostgREST, actual push worker invocation,
+provider delivery/revocation and physical iOS/Android before merge.
+
+## Follow-up verification for PR #3
+
+Compared the branch with main and incorporated the separate Wrapped timeline
+release from main. The Wrapped template places timestamps and actor names
+beside their event title when they fit, with a continuation below for long
+metadata. This preserves the compact Letter layout without separating related
+readings across the page. Removed a duplicate mobile quick-action rule and
+limited Insights in Totals only mode to a single workspace query.
+
+| Check | Result |
+|---|---|
+| Responsive demo and shared controls | 195 screen/width checks and 26 focus/theme checks. Light and Dark were exercised. Browser widths were 320, 360, 375, 390, 414, 430, 768, 820, 1024, 1280, 1440, 1920, and 844 in landscape. |
+| Browser workflows | Scoped finder, list sorting/filtering and state restoration, preferences, guided form and focus, draft and submission, Supervisor review, role landings, and print/export passed with fictional records. Keyboard geometry was simulated. |
+| Print | Local Wrapped Letter download was one 612 × 792 pt page. Wrapped A4 PNG passed. The separate production timeline release was verified against an existing authorized PRF at a 375 × 812 viewport. Its downloaded Letter PDF was one page. |
+| Database | Replayed all 53 application migrations using isolated PGlite. Supabase Auth, Storage, and Cron infrastructure were stubbed. Actual authorization and application SQL covered branch/department reads, protected fields, pending decisions, return and resubmission, disapproval, override authorization, HRD auto-approval, numbering, workforce deployment, overlapping slots, and substitution. |
+| Notifications | SQL eligibility, session expiry/removal, subscription ownership, lease and scoping checks passed. The worker audit passed with mocked network and runtime dependencies. |
+
+Docker and Supabase CLI were unavailable. Hosted Supabase Auth, PostgREST and
+Edge Function behavior, provider delivery and removal, real iOS/Android
+keyboard and assistive technology, Sheets delivery, and physical paper are
+separate acceptance checks. Authenticated System Admin and workforce browser
+screens still require a walk-through with isolated test accounts. No synthetic
+transaction was written to production, and no production migration ran.
+
+### Protected PWA preview
+
+Vercel Authentication protects the build version endpoint and static scripts in
+Preview. The uncached version check now sends the same-origin hosting cookie.
+The worker retries an allowlisted script with the original browser request if
+the anonymous fetch redirects or is denied. Only anonymous script responses
+can enter Cache Storage.
+
+Run `python tests/pwa-preview-audit.py` after building with `PUBLIC_DEMO=true`.
+The local 375 × 812 Chromium test reproduces the authenticated preview with a
+synthetic cookie and checks Online status before and after service worker
+control. It also checks that protected responses stay out of Cache Storage.
+Physical Safari, Home Screen enrollment, and Apple push delivery are separate
+acceptance checks.
+
+### Mobile controls and transaction feedback
+
+The 13-size demo audit covers direct filter and sort choices, scoped search,
+the account-area notification bell, icon-only Back and scroll-to-top controls,
+confirmation cancellation and pending PDF export. The focus audit covers Light
+and Dark modes at the same sizes. `tests/session-ui-audit.py` uses mocked Auth
+to exercise Sign in and Sign out at 375 × 812 with deliberately delayed
+responses. The script header lists the local mock build settings.
+
+### Backup, deployment and rollback
+
+- Before the release, record the current production commit, Vercel deployment,
+  and database migration version. Export the project database to protected
+  storage and verify restoration in isolation. Account for Auth and Storage
+  separately, and capture the Sheets integration and job configuration without
+  copying secrets into the repository.
+- Confirm a protected preview uses an isolated Supabase project or local test
+  stack before signing in with fictional accounts. Keep Sheets pointed to a
+  test tab and notifications scoped to test devices. Run all audit scripts and
+  the hosted and physical acceptance checks above.
+- Obtain explicit approval before merging or applying production migrations.
+  A merge that includes changes under Supabase triggers the existing
+  production migration workflow. Verify the approved migration and frontend
+  deployment, and keep the optional push schedule disabled until real delivery
+  and unsubscribe are verified.
+- If the release fails, disable the push schedule first if it was enabled.
+  Restore the previous Vercel deployment when database compatibility permits.
+  For schema or data issues, preserve new writes and use an approved forward
+  repair or restore plan. Do not rewrite migration history or restore over live
+  data as a first response.

@@ -138,8 +138,9 @@ export function startAppTools({ root, openDialog, dirty, busy, hasSession, reval
     if (status === 'Offline') status = 'Reconnecting';
     refresh();
     try {
+      // Protected previews require the hosting session cookie even for the version file.
       const response = await fetch('/version.json', {
-        cache: 'no-store', credentials: 'omit', mode: 'same-origin', redirect: 'error', signal: check.signal,
+        cache: 'no-store', credentials: 'same-origin', mode: 'same-origin', redirect: 'error', signal: check.signal,
       });
       if (!response.ok) throw new Error('Version check failed');
       const data = await response.json();

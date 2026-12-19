@@ -73,6 +73,15 @@ Apply these rules to all future screens, including account and agency workspaces
   validation, and explicit confirmations. Reasons remain mandatory where required.
 - Use shared native dialogs, popovers and notices; trap/restore focus and prevent
   duplicate mutations. Do not confirm harmless search or navigation.
+- Describe the specific operation while data loads or a transaction is pending.
+  Use skeleton rows for an empty list and keep existing results visible during
+  refresh. Make confirmation actions explicit, keep Cancel reachable, and show
+  save errors inside the dialog so users can retry.
+- Put in-app Notifications beside the account avatar as an accessible bell with
+  the current count. Keep Device notifications in the account menu for opt-in.
+- Reserve translucent surfaces for the mobile navigation and nearby controls.
+  Keep forms, record content and confirmation text on solid surfaces. Maintain
+  the selected state and contrast in Dark mode and with reduced transparency.
 - Super Admin manages Users and settings; request work remains through Use
   another account, enforcing Read/Edit mode. Keep branch/department scope, roles,
   routing, delegation, skip/override, staffing, employee history, print/export,
@@ -105,7 +114,8 @@ workspaces, adaptive request cards/registers, guided/full request creation,
 real approval progress, accessible decisions, responsive desktop/tablet
 layouts, user-selected appearance, and modern task assistance.
 
-- **Scoped finder / quick actions:** Ctrl/Cmd+K opens Find outside editors.
+- **Scoped finder:** The account menu and Ctrl/Cmd+K open Find across workspaces.
+  Keep one search field for the current register.
   Destination actions come from current authorized navigation; request searches
   use the existing scoped query for each authorized request list. Never query
   unrestricted tables or cache results, and never bypass a dirty-form guard.
@@ -115,6 +125,12 @@ layouts, user-selected appearance, and modern task assistance.
   Restore per-list filter/search/sort/page/scroll in memory during the current
   account session. Clear state on sign-out, role change and account-view restart.
   Do not persist search terms, record IDs or private data in browser preferences.
+  On phones, open status, transaction scope and sort choices directly in sheets.
+  A tap applies the choice and closes the sheet. Use labeled icon controls with
+  44-pixel targets beside the register search.
+- **Mobile return and scrolling:** Use an accessible Back arrow for in-app
+  navigation and a centered Up arrow for long pages. Leave edge gestures to the
+  browser and operating system.
 - **Personalization:** optional landing workspace must be authorized and the
   automatic approval-first default remains. Optional requested-date column
   visibility applies only to wide adaptive tables; cards keep all details.
@@ -128,3 +144,11 @@ layouts, user-selected appearance, and modern task assistance.
   to a workspace. Adding cross-module directory result search, arbitrary
   column/sort options, personalized notification delivery or server push must
   reuse authorization, use privacy-safe bounded queries, and carry dedicated QA.
+
+### Recommendation 10 — advanced workflow assistance
+
+- Extend Find to authorized client/agency accounts and employee/staffing directories using their existing scoped, paginated RPCs. Project only permitted display fields; directory hits open the filtered directory. Do not cache or persist search terms or results.
+- Allow optional branch, requested and needed dates to be hidden in wide adaptive tables only; preserve mobile card details and action/status columns. Extra sort keys must be allowlisted. List shortcuts and insights layout are browser preferences, not permissions.
+- Request insights must use exact server counts across the same authorized workspace, not the visible page. Disclose when counts are unavailable and that list filters do not apply.
+- Device alerts are opt-in per authenticated device, expire after 30 days and contain no employee, request, branch or approval information on the lock screen. Never subscribe while impersonating an account. Sign-out disables local subscription; server validates active session and current scope before each delivery. Do not make browser push a requirement for approvals.
+- A successful build is not a device acceptance test. Verify installed iOS, Android, desktop, shared device sign-out, denied permissions, account view and branch/department restricted staging accounts before enabling delivery in production. See SUPABASE-SETUP.md.

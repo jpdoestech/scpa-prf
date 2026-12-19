@@ -211,3 +211,12 @@ Follow docs/UI_UX_STANDARDS.md for mobile forms. iPhone XS with Chrome is a stan
 For changed forms/dialogs, verify keyboard opening and dismissal, focus changes between the first/last inputs and multiline textareas, orientation changes, and Save/Close reachability. Typed text and the caret must remain visible above the keyboard and sticky actions.
 Automated tests should simulate VisualViewport resize and scroll independently of the layout viewport, retain entered values, and verify listener cleanup. Test the fallback when VisualViewport is unavailable.
 Report simulated keyboard geometry separately from a real keyboard on a physical phone. Do not claim physical-device success from a desktop viewport check; identify any pending device retest.
+
+14. PRF Release Regression
+
+Use the shared demo audit and Light/Dark focus audit across the documented
+mobile and desktop widths, including 360px and 414px. Verify export files,
+including the Letter PDF page count and page dimensions, rather than relying
+on preview alone. Run the full migration, push SQL and push worker audits with
+fictional records. Report local SQL replay, browser emulation, authenticated
+preview and physical-device checks separately.

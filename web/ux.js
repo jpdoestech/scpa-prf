@@ -11,6 +11,10 @@ export const ux = {
   landing: read('landing', 'auto', ['auto', 'requests', 'transactions']),
   dates: read('dates', 'all', ['all', 'needed']),
   refresh: read('refresh', 'on', ['on', 'off']),
+  branchColumn: read('branchColumn', 'show', ['show','hide']),
+  neededColumn: read('neededColumn', 'show', ['show','hide']),
+  quick: read('quick', 'insights', ['insights','off']),
+  insights: read('insights', 'status', ['status','overview']),
 };
 const scheme = matchMedia('(prefers-color-scheme: dark)');
 export function applyAppearance() {

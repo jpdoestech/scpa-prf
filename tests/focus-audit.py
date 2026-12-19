@@ -7,7 +7,7 @@ import threading
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-SIZES = [(320,568),(375,812),(390,844),(430,932),(768,1024),(820,1180),
+SIZES = [(320,568),(360,800),(375,812),(390,844),(414,896),(430,932),(768,1024),(820,1180),
          (1024,768),(1280,800),(1440,900),(1920,1080),(844,390)]
 FIXTURE = """
 <main class="page">

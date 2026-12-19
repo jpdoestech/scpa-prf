@@ -44,7 +44,12 @@ async function publicScript(request) {
   const cache = await caches.open(cacheName).catch(() => null);
   const cached = await cache?.match(request.url).catch(() => null);
   if (cached) return cached;
-  const response = await fetch(request, { credentials: 'omit' });
+  // Check anonymous access on the network, since the HTTP cache may contain a signed-in response.
+  const response = await fetch(request, { cache: 'no-store', credentials: 'omit', redirect: 'manual' });
+  if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403) {
+    // Protected previews can serve the module with the browser's session. Keep it out of the public cache.
+    return fetch(request);
+  }
   const contentType = response.headers.get('Content-Type') ?? '';
   if (cache && response.status === 200 && !response.redirected
     && /^(text|application)\/(java|ecma)script(?:;|$)/i.test(contentType)
@@ -63,4 +68,22 @@ self.addEventListener('fetch', event => {
   } else if (request.destination === 'script' && !url.search && publicScripts.has(url.pathname)) {
     event.respondWith(publicScript(request));
   }
+});
+
+
+// Push payloads are deliberately ignored: lock-screen alerts never expose PRF data.
+self.addEventListener('push', event => {
+  event.waitUntil(self.registration.showNotification('Strellas PRF', {
+    body: 'You may have a request update. Open the portal to review it.',
+    tag: 'prf-update',
+  }));
+});
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    const existing = windows.find(client => new URL(client.url).origin === self.location.origin);
+    if (existing) await existing.focus();
+    else await self.clients.openWindow('/');
+  })());
 });
