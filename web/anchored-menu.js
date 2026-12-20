@@ -1,7 +1,7 @@
 // Position disclosure panels inside the visual viewport, not the trigger's
 // containing block. Native details keeps keyboard and dismissal semantics.
-const selector = 'details.account-menu, details.user-tools';
-const openSelector = 'details.account-menu[open], details.user-tools[open]';
+const selector = 'details:is(.account-menu,.user-tools,.workspace-menu)';
+export const openAnchoredMenus = `${selector}[open]`;
 const gap = 7;
 
 export function menuBounds(anchor, viewport, size, preferAbove = false, rtl = false) {
@@ -17,7 +17,7 @@ export function menuBounds(anchor, viewport, size, preferAbove = false, rtl = fa
 
 function fit(menu) {
   const anchor = menu.querySelector('summary');
-  const panel = menu.querySelector('.account-menu-panel, .user-tools-list');
+  const panel = menu.querySelector('.account-menu-panel, .user-tools-list, .workspace-menu-panel');
   if (!anchor || !panel) return;
   const rect = anchor.getBoundingClientRect();
   const vv = window.visualViewport;
@@ -36,7 +36,7 @@ function fit(menu) {
   const bounds = menuBounds(rect, {left, top, right, bottom}, {
     width: panel.getBoundingClientRect().width,
     height: panel.scrollHeight + panel.offsetHeight - panel.clientHeight
-  }, menu.matches('.account-menu') && matchMedia('(min-width:820px)').matches, css.direction === 'rtl');
+  }, menu.matches('.account-menu, [data-workspace-menu="notifications"]') && matchMedia('(min-width:820px)').matches, css.direction === 'rtl');
   // In an unusually small viewport neither side may have a useful region.
   // Keep the whole menu reachable, even if it must overlap its trigger.
   const usable = bounds.maxHeight >= 44 ? bounds : { left: bounds.left, top, maxHeight: bottom - top };
@@ -45,21 +45,30 @@ function fit(menu) {
   panel.style.setProperty('--menu-max-height', `${usable.maxHeight}px`);
 }
 
-export function setupAnchoredMenus(root) {
+export function setupAnchoredMenus(root, prepare) {
   let pending = 0;
   const reposition = () => {
-    if (pending || !root.querySelector(openSelector)) return;
+    if (pending || !root.querySelector(openAnchoredMenus)) return;
     pending = requestAnimationFrame(() => {
       pending = 0;
-      root.querySelectorAll(openSelector).forEach(fit);
+      root.querySelectorAll(openAnchoredMenus).forEach(fit);
     });
   };
   root.addEventListener('toggle', event => {
     const menu = event.target;
     if (!menu.matches(selector)) return;
-    if (menu.open) fit(menu);
+    if (menu.open) {
+      for (const other of root.querySelectorAll(openAnchoredMenus)) if (other !== menu) other.open = false;
+      prepare?.(menu);
+      fit(menu);
+    }
     else menu.querySelector('.menu-positioned')?.classList.remove('menu-positioned');
   }, true);
+  document.addEventListener('click', event => {
+    for (const menu of root.querySelectorAll(openAnchoredMenus)) {
+      if (!menu.contains(event.target)) menu.open = false;
+    }
+  });
   window.addEventListener('resize', reposition);
   window.addEventListener('scroll', reposition, { passive: true });
   window.visualViewport?.addEventListener('resize', reposition);

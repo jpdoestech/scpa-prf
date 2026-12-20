@@ -48,7 +48,7 @@ def main():
     assert 'https://qa.example.test' in (DIST/'index.html').read_text()
     with ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=DIST)) as server, sync_playwright() as pw:
         threading.Thread(target=server.serve_forever,daemon=True).start()
-        browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--disable-gpu','--no-zygote','--single-process'])
+        browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--disable-gpu'])
         ctx=browser.new_context(viewport={'width':390,'height':844},service_workers='block')
         for role in ROLES:
             agency=role in ('agency_admin','agency_staff')
@@ -98,6 +98,18 @@ def main():
                     page.keyboard.press('Escape')
                     assert not page.locator('.account-menu').evaluate('e=>e.open')
                     assert summary.evaluate('e=>e===document.activeElement')
+                    if approver and (w,h)==(375,812):
+                        bell=page.locator('.account-notifications')
+                        panel='[data-workspace-menu="notifications"] .workspace-menu-panel'
+                        bell.click()
+                        geometry(page,panel)
+                        assert page.evaluate("""selector => {
+                          const profile = getComputedStyle(document.querySelector('.account-menu-panel'));
+                          const bellMenu = getComputedStyle(document.querySelector(selector));
+                          return ['backgroundColor','borderRadius','boxShadow'].every(key => profile[key] === bellMenu[key]);
+                        }""",panel)
+                        page.locator(panel).get_by_role('button').first.press('Escape')
+                        assert bell.evaluate('e=>e===document.activeElement')
                     if admin:
                         tools=page.locator('.user-tools summary')
                         tools.click()

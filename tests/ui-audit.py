@@ -26,6 +26,17 @@ def audit(page, screen):
 def select(page, selector, value):
     page.locator(selector).evaluate("(el, val) => { el.value = val; el.dispatchEvent(new Event('change', {bubbles:true})); }", value)
 
+def menu(page, title):
+    panel = page.get_by_role("group", name=title, exact=True)
+    panel.locator(".workspace-menu-row").first.wait_for()
+    assert panel.evaluate("""el => {
+      const box = el.getBoundingClientRect(), view = visualViewport;
+      return el.classList.contains('menu-positioned') && box.left >= view.offsetLeft &&
+        box.right <= view.offsetLeft + view.width && box.top >= view.offsetTop &&
+        box.bottom <= view.offsetTop + view.height;
+    }"""), title
+    return panel
+
 def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=ROOT / "dist"))
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -48,7 +59,7 @@ def main():
         mobile_sort = page.locator("[data-action=request-sort-menu]")
         assert not page.locator(".list-tools").is_visible()
         mobile_sort.click()
-        page.get_by_role("button", name="Oldest requested", exact=True).click()
+        menu(page,"Sort requests").get_by_role("button", name="Oldest requested", exact=True).click()
         page.wait_for_function("document.querySelector('.request-identity strong')?.textContent === 'Inventory Clerk'")
         page.locator(".nav [data-action=inbox]").click()
         page.locator("#request-list").wait_for()
@@ -102,7 +113,7 @@ def main():
         page.locator("dialog[open] button[type=submit]").click()
         for width in (320, 360, 375, 390, 414, 430):
             page.set_viewport_size({"width":width,"height":844})
-            controls = page.locator(".request-toolbar .search, .mobile-list-actions button").all()
+            controls = page.locator(".request-toolbar .search, .mobile-list-actions>button, .mobile-list-actions details>summary").all()
             positions = [control.bounding_box() for control in controls]
             assert len(positions) == 4
             assert all(abs(p["y"] - positions[0]["y"]) <= 2 for p in positions), (width, positions)
@@ -111,14 +122,20 @@ def main():
 
         page.set_viewport_size({"width":390,"height":844})
         page.locator("[data-action=request-filters]").click()
-        page.get_by_role("dialog", name="Filter requests").wait_for()
-        assert page.locator("dialog[open] select").count() == 0
-        page.get_by_role("button", name="Approved", exact=True).click()
+        filters = menu(page,"Filter requests")
+        assert filters.locator("select").count() == 0
+        filters.get_by_role("button", name="Approved", exact=True).click()
         page.locator("#applied-request-filters").get_by_text("Approved").wait_for()
         page.locator("[data-action=request-filters]").click()
         assert page.get_by_role("button", name="Approved", exact=True).get_attribute("aria-pressed") == "true"
         page.get_by_role("button", name="All statuses", exact=True).click()
         page.locator(".request-row").first.wait_for()
+        filter_trigger = page.locator("[data-action=request-filters]")
+        filter_trigger.click()
+        filters = menu(page,"Filter requests")
+        filters.get_by_role("button", name="Approved", exact=True).press("Escape")
+        filters.wait_for(state="hidden")
+        assert filter_trigger.evaluate("el => el === document.activeElement")
         print("PASS mobile filter apply and reset")
         page.locator("[data-action=settings]").click()
         select(page,"dialog[open] select[name=theme]","dark")
@@ -195,8 +212,13 @@ def main():
         notifications = page.locator(".page-top [data-action=notifications]")
         assert notifications.count() == 1 and not notifications.locator(".icon").is_hidden()
         notifications.click()
-        page.get_by_role("dialog", name="Notifications").get_by_text("Awaiting my decision", exact=False).wait_for()
-        page.get_by_role("dialog", name="Notifications").get_by_role("button", name="Close").click()
+        notice_menu = menu(page,"Notifications")
+        notice_menu.get_by_text("Awaiting my decision", exact=True).wait_for()
+        page.mouse.click(2, page.viewport_size["height"] // 2)
+        notice_menu.wait_for(state="hidden")
+        notifications.click()
+        menu(page,"Notifications").get_by_role("button", name="Awaiting my decision", exact=False).click()
+        page.get_by_role("heading", name="Approval inbox", exact=True).wait_for()
         audit(page,"Supervisor inbox")
         page.set_viewport_size({"width":390,"height":844})
         page.locator(".request-row [data-action=record]").first.click()
@@ -223,7 +245,7 @@ def main():
         page.get_by_role("heading", name="Approval inbox").wait_for()
         page.locator(".nav [data-action=transactions]").click()
         page.locator("[data-action=request-filters]").click()
-        sheet = page.get_by_role("dialog", name="Filter requests")
+        sheet = menu(page,"Filter requests")
         assert sheet.get_by_role("heading", name="Request status").is_visible()
         assert sheet.get_by_role("heading", name="Transaction view").is_visible()
         sheet.get_by_role("button", name="Assigned to me", exact=True).click()

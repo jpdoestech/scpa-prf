@@ -45,8 +45,9 @@ PDF, PNG and clipboard. Keep the Original template layout separate.
 
 ## Viewport-safe anchored disclosures
 
-Use `setupAnchoredMenus` in `web/anchored-menu.js` with the existing profile
-and administration `details` panels. Clamp fixed placement to the visual
+Use `setupAnchoredMenus` in `web/anchored-menu.js` for profile, Tools, mobile
+Filters and Sort, and the Notifications bell. Use native `details` and shared
+menu surfaces and rows. Clamp fixed placement to the visual
 viewport and safe areas, choose the side with suitable vertical room, and
 scroll within the menu. Keep the native summary and the original actions.
 Run `python tests/menu-audit.py` for geometry and reachability regression.
