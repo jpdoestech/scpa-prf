@@ -53,10 +53,14 @@ p+ p{margin-top:.65rem}
 .account-menu{position:relative;flex:1;min-width:0}
 .account-menu summary{width:100%;list-style:none;cursor:pointer}
 .account-menu summary::-webkit-details-marker{display:none}
-.account-menu-panel{position:absolute;z-index:8;inset-inline-end:0;inset-block-start:calc(100% + .45rem);width:max-content;min-width:11rem;max-width:calc(100vw - 4.7rem);background:var(--white);border:1px solid var(--line);border-radius:var(--panel-radius);box-shadow:var(--popover-shadow);color:var(--deep);padding:.2rem}
-.account-full-name{overflow-x:auto;white-space:nowrap;padding:.55rem .7rem;border-bottom:1px solid var(--line);font-weight:800}
-.account-menu-panel .button{width:100%;justify-content:flex-start;border:0;padding-inline:.7rem;background:transparent}
-.account-menu-panel .icon{width:17px;height:17px}
+:is(.account-menu-panel,.workspace-menu-panel){position:absolute;z-index:8;inset-inline-end:0;inset-block-start:calc(100% + .45rem);width:17rem;min-width:11rem;max-width:calc(100vw - 4.7rem);background:var(--white);border:1px solid var(--line);border-radius:var(--panel-radius);box-shadow:var(--popover-shadow);color:var(--deep);padding:.2rem}
+:is(.account-full-name,.workspace-menu-title){margin:0;padding:.55rem .7rem;border-bottom:1px solid var(--line);font-size:.85rem;font-weight:800;overflow-wrap:anywhere}
+.workspace-menu-panel:not(.menu-positioned){visibility:hidden}
+:is(.account-menu-panel,.workspace-menu-panel) .button{width:100%;justify-content:flex-start;border:0;padding-inline:.7rem;background:transparent}
+:is(.account-menu-panel,.workspace-menu-panel) .icon{width:17px;height:17px}
+.workspace-menu{position:relative;flex:none}
+.workspace-menu>summary{list-style:none;cursor:pointer}
+.workspace-menu>summary::-webkit-details-marker{display:none}
 .button.profile-button{min-width:0;padding:.27rem .35rem;gap:.42rem}
 .button.profile-button .icon{width:13px;height:13px}
 .profile-button .account-avatar{width:29px;height:29px}
@@ -841,8 +845,8 @@ textarea{resize:vertical}
   .register .request-toolbar,.register .request-toolbar.request-toolbar-search-only{grid-template-columns:minmax(0,1fr) auto;padding:0 0 .55rem;border:0}
   .register .request-toolbar .search{grid-column:1;background:var(--white)}
   .mobile-list-actions{display:flex;gap:.35rem}
-  .mobile-list-actions .button{width:44px;min-height:44px;padding:0;background:var(--white);border-radius:var(--action-radius)}
-  .mobile-list-actions .has-selection{background:var(--accent-soft);color:var(--deep)}
+  .mobile-list-actions>.button,.mobile-list-actions>.workspace-menu>summary{width:44px;min-height:44px;padding:0;background:var(--white);border-radius:var(--action-radius)}
+  .mobile-list-actions .has-selection,.mobile-list-actions .workspace-menu[open]>summary{background:var(--accent-soft);color:var(--deep)}
   .button.back .back-label{display:none}
   .button.back{min-width:44px;min-height:44px}
   .density-option span{min-height:44px}
@@ -1074,13 +1078,6 @@ button:focus:not(:focus-visible),summary:focus:not(:focus-visible){outline:none}
 @media print{.request-editor-actions,.request-step-toolbar,.approval-progress{display:none!important}}
 /* Focused mobile filters, optional card layout and desktop split workspace. */
 .applied-request-filters{padding:.15rem .55rem .5rem}
-.request-choices,.request-choice-group,.notification-list{display:grid;gap:.35rem}
-.request-choice-group + .request-choice-group{margin-top:.3rem;padding-top:.65rem;border-top:1px solid var(--line)}
-.request-choice-group h3{font-size:.8rem;color:var(--muted);margin:.15rem .55rem}
-.request-choice{min-height:44px;justify-content:space-between;text-align:start;white-space:normal;background:var(--white);color:var(--deep)}
-.request-choice[aria-pressed=true]{background:var(--accent-soft);font-weight:700}
-.request-choice .icon{flex:none}
-.notification-list .button{justify-content:flex-start;white-space:normal;text-align:left}
 .master-list{display:none}
 .master-content{min-width:0}
 .draft-feedback:empty{display:none}
@@ -1091,7 +1088,6 @@ button:focus:not(:focus-visible),summary:focus:not(:focus-visible){outline:none}
   .request-editor-actions .step-next:only-of-type{grid-column:1/-1}
   .request-editor-actions:not(:has(.step-previous:not([hidden]))) .step-next{grid-column:1/-1}
   .request-editor-actions .button{min-height:44px}
-  .option-dialog.option-action-sheet:has(.request-choices){padding:1rem 1rem max(1rem,env(safe-area-inset-bottom))}
 }
 @media(min-width:1360px){
   .page:has(.master-detail){width:100%;max-width:100rem;padding-inline:1.5rem}
@@ -1256,7 +1252,7 @@ html:has(.request-editor[data-guided=true]){scroll-padding-top:calc(var(--guide-
     border-radius:22px;
     box-shadow:inset 0 1px 0 var(--glass-highlight),0 1px 5px #102d2810;
   }
-  .button:is(.account-notifications,.profile-button,.signout),.mobile-list-actions .button,.button.scroll-top{
+  .button:is(.account-notifications,.profile-button,.signout),.mobile-list-actions>.button,.mobile-list-actions .workspace-menu>summary,.button.scroll-top{
     border-color:var(--glass-rim);
     background:var(--white);
     background:var(--glass-surface);
@@ -1266,10 +1262,41 @@ html:has(.request-editor[data-guided=true]){scroll-padding-top:calc(var(--guide-
   .button.floating-back{box-shadow:inset 0 1px 0 #ffffff38,0 4px 12px #102d2830}
 }
 @media screen and (max-width:819px) and (prefers-reduced-transparency:reduce){
-  .frame .nav,.button:is(.account-notifications,.profile-button,.signout,.scroll-top),.mobile-list-actions .button{
+  .frame .nav,.button:is(.account-notifications,.profile-button,.signout,.scroll-top),.mobile-list-actions>.button,.mobile-list-actions .workspace-menu>summary{
     background:var(--white);
     -webkit-backdrop-filter:none;
     backdrop-filter:none;
   }
   .frame .nav button[aria-current=page],.mobile-list-actions .button.has-selection{background:var(--accent-soft)}
+}
+
+
+/* Header and administration disclosures: fit to the visual viewport.
+   Keep the native summary and existing action handlers. */
+:is(.account-menu-panel,.user-tools-list,.workspace-menu-panel){
+  scroll-margin: max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
+  overflow-y:auto;overscroll-behavior:contain;
+}
+:is(.account-menu-panel,.user-tools-list,.workspace-menu-panel).menu-positioned{
+  position:fixed;inset:auto;left:var(--menu-left,0px);top:var(--menu-top,0px);
+  min-width:0;max-width:var(--menu-max-width,calc(100vw - 20px));
+  max-height:var(--menu-max-height,calc(100dvh - 20px));z-index:9;
+}
+.account-full-name{white-space:normal;overflow-wrap:anywhere;overflow-x:visible}
+:is(.account-menu-panel,.user-tools-list,.workspace-menu-panel) .button{
+  min-width:0;min-height:44px;white-space:normal;text-align:start;overflow-wrap:anywhere;
+}
+:is(.account-menu-panel,.user-tools-list,.workspace-menu-panel) .button:focus-visible{outline-offset:-2px}
+.workspace-menu-group + .workspace-menu-group{border-top:1px solid var(--line)}
+.workspace-menu-group h3{margin:0;padding:.45rem .7rem .18rem;color:var(--muted);font-size:.78rem}
+.workspace-menu-row>.icon,.workspace-menu-count{flex:none}
+.workspace-menu-row>span:first-of-type{flex:1;min-width:0}
+.workspace-menu-row[aria-pressed=true],.workspace-menu[open]>summary.button{background:var(--accent-soft);color:var(--deep)}
+.workspace-menu-row[aria-pressed=true]{font-weight:750}
+.workspace-menu-count{font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.sidebar:has(.account-menu[open],.workspace-menu[open]){z-index:9}
+@media(max-width:819px){
+  .page-top{position:relative}
+  .account-menu{position:static}
+  :is(.account-menu-panel,.workspace-menu-panel){max-width:calc(100vw - 2rem)}
 }

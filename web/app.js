@@ -9,9 +9,11 @@ import {
 } from './data.js';
 import { statuses, services, assignments, assignmentRemarkEntries, requisitions, canDecide, canEditRequest, skippedApproval, nextActor, eventTitle, correctionHistory, neededDateRange, dateTime, approvalTime, prfNumber } from './model.js';
 import { enhanceSelects, focusSelect, syncTapSelect } from './search-select.js';
+import { openAnchoredMenus, setupAnchoredMenus } from './anchored-menu.js';
 import { appToolsButton, appToolsNotice, startAppTools } from './pwa.js';
 
 const app = document.querySelector('#app');
+setupAnchoredMenus(app, prepareWorkspaceMenu);
 const paths = {
   bell: '<path d="M18 8a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8m-8 11a2 2 0 0 0 4 0"/>',
   list: '<rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 9h6m-6 4h6m-6 4h4"/>',
@@ -56,6 +58,10 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, c => (
 const appTitle = `<div class="brand"><img src="/assets/strellas-wordmark.png" width="600" height="133" alt="Strellas Labor Service Cooperative"></div>`;
 const button = (name, label, style, glyph, attrs = '') =>
   `<button class="button ${style}" type="button" data-action="${name}" ${attrs}>${icon(glyph)}${label}</button>`;
+const workspaceMenu = (kind, action, label, title, style, glyph, indicator = '') => `<details class="workspace-menu" data-workspace-menu="${kind}">
+  <summary class="button secondary ${style}" data-action="${action}" aria-label="${label}" title="${label}">${icon(glyph)}${indicator}</summary>
+  <div class="workspace-menu-panel" role="group" aria-label="${title}"><p class="workspace-menu-title">${title}</p><div data-workspace-menu-items></div></div>
+</details>`;
 const backButton = (action, label) => button(action, `<span class="back-label">${label}</span>`, 'secondary back', 'back', `aria-label="${escape(label)}" title="${escape(label)}"`);
 const submitButton = (label, glyph, style = 'primary') =>
   `<button class="button ${style}" type="submit" data-mutation>${icon(glyph)}${label}</button>`;
@@ -209,6 +215,10 @@ function renderApprovalCount() {
     marker.textContent = navigationCount(count);
     notification.setAttribute('aria-label', count ? `Notifications: ${description}` : 'Notifications');
   }
+  for (const marker of app.querySelectorAll('[data-notification-count]')) {
+    marker.textContent = marker.dataset.notificationCount === 'agency' ? agencyUnreadCount
+      : approvalCountKnown ? approvalCount : 'Unavailable';
+  }
   if (summary.textContent === description) return;
   badge.hidden = !approvalCount;
   badge.textContent = approvalCount ? navigationCount(approvalCount) : '';
@@ -332,8 +342,8 @@ function renderFrame(content) {
   const section = ['detail', 'new'].includes(screen) ? screenOrigin : screen === 'options' ? optionOrigin?.mode
     : screen === 'drafts' ? 'requests' : screen === 'workforce-request' ? 'workforce' : screen === 'agency-users' ? 'admin' : screen;
   const approverNavigation = person.approver && !person.agency;
-  const notificationButton = approverNavigation ? button('notifications', '<span class="pending-count" aria-hidden="true" hidden></span>',
-    'secondary account-notifications', 'bell', 'aria-label="Notifications" title="Notifications" aria-haspopup="dialog"') : '';
+  const notificationButton = approverNavigation ? workspaceMenu('notifications', 'notifications', 'Notifications', 'Notifications',
+    'account-notifications', 'bell', '<span class="pending-count" aria-hidden="true" hidden></span>') : '';
   const nav = (name, label, glyph, mobileLabel = label) => `<button data-action="${name}" aria-label="${label}" title="${label}" ${section === name ? 'aria-current="page"' : ''}
     ${name === 'inbox' && approverNavigation ? 'aria-describedby="pending-approval-summary"' : ''}><span class="nav-icon">${icon(glyph)}</span><span class="nav-label">${label}</span>
     <span class="nav-mobile-label">${mobileLabel}</span>
@@ -690,22 +700,26 @@ function insightsShortcut() {
   return ux.quick !== 'off' ? button('request-insights','Insights','secondary','list','aria-haspopup="dialog"') : '';
 }
 
-async function openRequestListChoices(trigger, sort) {
-  const selects = sort ? [app.querySelector('#request-sort')] : [...app.querySelectorAll('#request-filters select')].reverse();
-  const groups = selects.map(select => `<section class="request-choice-group" aria-label="${escape(select.getAttribute('aria-label'))}">
+function prepareWorkspaceMenu(menu) {
+  const kind = menu.dataset.workspaceMenu;
+  if (!kind) return;
+  const items = menu.querySelector('[data-workspace-menu-items]');
+  if (kind === 'notifications') {
+    items.innerHTML = `<button type="button" data-action="notification-destination" data-id="inbox" class="button secondary workspace-menu-row">
+      ${icon('inbox')}<span>Awaiting my decision</span><span class="workspace-menu-count" data-notification-count="inbox"></span></button>
+      ${person.role === 'employee' ? `<button type="button" data-action="notification-destination" data-id="transactions" class="button secondary workspace-menu-row">
+      ${icon('bell')}<span>New agency requests</span><span class="workspace-menu-count" data-notification-count="agency"></span></button>` : ''}`;
+    renderApprovalCount();
+    void refreshApprovalCount(true);
+    return;
+  }
+  const selects = kind === 'sort' ? [app.querySelector('#request-sort')] : [...app.querySelectorAll('#request-filters select')].reverse();
+  items.innerHTML = selects.map(select => `<section class="workspace-menu-group" aria-label="${escape(select.getAttribute('aria-label'))}">
     ${selects.length > 1 ? `<h3>${escape(select.getAttribute('aria-label'))}</h3>` : ''}
-    ${[...select.options].map(option => `<button type="submit" class="button request-choice" value="${select.id}:${escape(option.value)}" aria-pressed="${option.selected}">
+    ${[...select.options].map(option => `<button type="button" class="button secondary workspace-menu-row" data-action="request-list-choice"
+      data-select="${select.id}" data-value="${escape(option.value)}" aria-pressed="${option.selected}">
       <span>${escape(option.textContent)}</span>${option.selected ? icon('check') : ''}</button>`).join('')}
     </section>`).join('');
-  const selected = await optionDialog(sort ? 'Sort requests' : 'Filter requests', `<div class="request-choices">${groups}</div>
-    <div class="actions option-dialog-footer">${button('dismiss-option-dialog','Close','secondary','close')}</div>`, trigger, { sheet:true, compact:true, alert:false });
-  if (!selected || !trigger.isConnected) return;
-  const [id, value] = selected.action.split(':');
-  const select = selects.find(choice => choice.id === id);
-  if (!select || select.value === value) return;
-  select.value = value;
-  syncTapSelect(select);
-  select.dispatchEvent(new Event('change', { bubbles:true }));
 }
 
 async function openRequestInsights(trigger) {
@@ -739,8 +753,8 @@ function listView() {
       <header class="panel-header request-toolbar${queue ? ' request-toolbar-search-only' : ''}">
       <label class="search">${icon('search')}<input id="search" type="search" maxlength="80" aria-label="Search requests" placeholder="Search" value="${escape(search)}"></label>
       <div class="mobile-list-actions">
-        ${queue ? '' : button('request-filters', '', 'secondary filter-toggle', 'filter', 'aria-label="Filters" title="Filters" aria-haspopup="dialog"')}
-        ${button('request-sort-menu', '', 'secondary sort-toggle', 'sort', 'aria-label="Sort requests" title="Sort requests" aria-haspopup="dialog"')}
+        ${queue ? '' : workspaceMenu('filter', 'request-filters', 'Filters', 'Filter requests', 'filter-toggle', 'filter')}
+        ${workspaceMenu('sort', 'request-sort-menu', 'Sort requests', 'Sort requests', 'sort-toggle', 'sort')}
         ${button('retry-list', '', 'secondary', 'retry', 'aria-label="Refresh requests" title="Refresh requests"')}
       </div>
       ${queue ? '' : `<div id="request-filters" class="request-filters">
@@ -2598,12 +2612,12 @@ document.addEventListener('keydown', e => {
   }
 });
 app.addEventListener('keydown', e => {
-  if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.matches('input,textarea,select,[contenteditable],button,[role="combobox"]') && !document.querySelector('dialog[open]')) {
+  if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.matches('input,textarea,select,[contenteditable],button,summary,[role="combobox"]') && !document.querySelector('dialog[open]')) {
     const searchField = app.querySelector('#search, #user-search');
     if (searchField) { e.preventDefault(); searchField.focus(); }
   }
   if (e.key === 'Escape') {
-    const tools = e.target.closest('.user-tools[open], .account-menu[open]');
+    const tools = e.target.closest(openAnchoredMenus);
     if (tools) {
       tools.open = false;
       tools.querySelector('summary').focus();
@@ -2625,24 +2639,26 @@ app.addEventListener('keydown', e => {
   e.target.closest('.option-editor').querySelector('button').click();
 });
 app.addEventListener('click', async e => {
-  for (const menu of app.querySelectorAll('.user-tools[open], .account-menu[open]')) {
-    if (!menu.contains(e.target)) menu.open = false;
-  }
   const target = e.target.closest('button[data-action]')
     ?? (window.getSelection()?.isCollapsed ? e.target.closest('.request-row')?.querySelector('[data-action="record"]') : null);
   if (!target || busy) return;
   const { action, id } = target.dataset;
-  const launcher = document.activeElement === floatingBackButton ? floatingBackButton : target;
+  const menu = target.closest('.workspace-menu');
+  const launcher = menu?.querySelector('summary') ?? (document.activeElement === floatingBackButton ? floatingBackButton : target);
+  if (menu) {
+    menu.open = false;
+    launcher.focus({ preventScroll:true });
+  }
   const review = screen === 'detail' ? document.getElementById('decision-form') : null;
   const hasReviewChanges = review && (review.elements.decision.value || review.elements.note.value);
   const hasRequestChanges = (screen === 'new' && requestDirty) || hasReviewChanges;
-  if (hasRequestChanges && [...requestScreens, 'back', 'admin', 'profile', 'revise', 'workforce', 'drafts', 'split-record', 'notifications'].includes(action)) {
+  if (hasRequestChanges && [...requestScreens, 'back', 'admin', 'profile', 'revise', 'workforce', 'drafts', 'split-record', 'notification-destination'].includes(action)) {
     const title = hasReviewChanges ? 'Discard review changes?' : 'Discard request changes?';
     const discard = await confirmTransaction({ title, message:'Your unsaved changes will be lost.',
       label:'Discard changes', glyph:'close', destructive:true }, launcher);
     if (!discard) return;
   }
-  const leavingProfile = screen === 'profile' && [...requestScreens, 'close-profile', 'admin', 'signout', 'workforce'].includes(action);
+  const leavingProfile = screen === 'profile' && [...requestScreens, 'close-profile', 'admin', 'signout', 'workforce', 'notification-destination'].includes(action);
   const profileChanged = leavingProfile && (
     document.getElementById('profile-name').elements.display_name.value !== person.name ||
     document.getElementById('profile-photo').elements.photo.files.length ||
@@ -2670,20 +2686,16 @@ app.addEventListener('click', async e => {
     select.value = id;
     select.dispatchEvent(new Event('change', { bubbles: true }));
     review.requestSubmit();
-  } else if (action === 'request-filters' || action === 'request-sort-menu') {
-    await openRequestListChoices(target, action === 'request-sort-menu');
-  } else if (action === 'notifications' && person.approver) {
-    const menu = target.closest('.account-menu');
-    if (menu) menu.open = false;
-    await refreshApprovalCount(true);
-    const selected = await optionDialog('Notifications', `<div class="notification-list">
-      <button type="submit" value="inbox" class="button secondary">${icon('inbox')}Awaiting my decision · ${approvalCountKnown ? approvalCount : 'Unavailable'}</button>
-      ${person.role === 'employee' ? `<button type="submit" value="transactions" class="button secondary">${icon('bell')}New agency requests · ${agencyUnreadCount}</button>` : ''}
-      </div><div class="actions option-dialog-footer">${button('dismiss-option-dialog','Close','secondary','close','autofocus')}</div>`,
-      menu?.querySelector('summary') ?? target, { compact: true, sheet: true, alert: false });
-    if (selected?.action === 'transactions') await goList('transactions', false, null, { mode: 'transactions', filter: 'tagged', scroll: 0 });
-    else if (selected?.action === 'inbox') await goList('inbox', false, null, { mode: 'inbox', scroll: 0 });
-
+  } else if (action === 'request-list-choice') {
+    const { select:selectId, value } = target.dataset;
+    const select = document.getElementById(selectId);
+    if (!select || select.value === value || ![...select.options].some(option => option.value === value)) return;
+    select.value = value;
+    syncTapSelect(select);
+    select.dispatchEvent(new Event('change', { bubbles:true }));
+  } else if (action === 'notification-destination' && person.approver) {
+    if (id === 'transactions' && person.role === 'employee') await goList('transactions', false, null, { mode:'transactions', filter:'tagged', scroll:0 });
+    else if (id === 'inbox') await goList('inbox', false, null, { mode:'inbox', scroll:0 });
   } else if (['account-view-start', 'account-view-mode', 'account-view-stop'].includes(action)) {
     try {
       if (action === 'account-view-start' && person.superAdmin) await openAccountView(target);

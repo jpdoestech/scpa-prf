@@ -220,3 +220,12 @@ including the Letter PDF page count and page dimensions, rather than relying
 on preview alone. Run the full migration, push SQL and push worker audits with
 fictional records. Report local SQL replay, browser emulation, authenticated
 preview and physical-device checks separately.
+
+15. Anchored menu regression
+
+Test open profile and administration menus with `tests/menu-audit.py` at
+mobile, tablet, desktop and short landscape viewports. Assert every panel
+edge is inside the visual viewport, there is no internal horizontal scroll,
+and the last action is reachable by scrolling. Include all header variants,
+both themes, and resizing an already open disclosure. A document-only
+scroll-width check cannot detect negative left-edge overflow.

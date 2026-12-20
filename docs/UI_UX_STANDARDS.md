@@ -152,3 +152,17 @@ layouts, user-selected appearance, and modern task assistance.
 - Request insights must use exact server counts across the same authorized workspace, not the visible page. Disclose when counts are unavailable and that list filters do not apply.
 - Device alerts are opt-in per authenticated device, expire after 30 days and contain no employee, request, branch or approval information on the lock screen. Never subscribe while impersonating an account. Sign-out disables local subscription; server validates active session and current scope before each delivery. Do not make browser push a requirement for approvals.
 - A successful build is not a device acceptance test. Verify installed iOS, Android, desktop, shared device sign-out, denied permissions, account view and branch/department restricted staging accounts before enabling delivery in production. See SUPABASE-SETUP.md.
+
+### Viewport-safe anchored menus
+Profile, administration, mobile Filters and Sort, and Notifications use the
+same anchored menu pattern. Disclosures must stay within both horizontal edges
+of the visible viewport, including safe-area insets. Fit below or above the
+trigger according to available space; constrain height and allow internal
+vertical scrolling so the final action remains reachable on short screens.
+Reposition when the visual viewport or window changes; close if the trigger
+leaves the visible area. Wrap long names and labels; never hide actions or
+rely on document scroll-width alone (negative left overflow can go undetected).
+Preserve native summary semantics, outside dismissal, Escape and focus
+restoration. Filter and sort selections apply on one tap and close their menu.
+Test open menus in each role/header variant, Light/Dark, phone
+portrait and landscape, tablet/desktop, and while resizing.

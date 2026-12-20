@@ -42,3 +42,12 @@ Keep the Wrapped PRF event title, timestamp and actor together with a small
 inline gap. Wrap long metadata directly underneath the event at the same
 indent and keep event notes below it. Use the shared print renderer for preview,
 PDF, PNG and clipboard. Keep the Original template layout separate.
+
+## Viewport-safe anchored disclosures
+
+Use `setupAnchoredMenus` in `web/anchored-menu.js` for profile, Tools, mobile
+Filters and Sort, and the Notifications bell. Use native `details` and shared
+menu surfaces and rows. Clamp fixed placement to the visual
+viewport and safe areas, choose the side with suitable vertical room, and
+scroll within the menu. Keep the native summary and the original actions.
+Run `python tests/menu-audit.py` for geometry and reachability regression.
